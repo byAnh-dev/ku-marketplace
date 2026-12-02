@@ -172,7 +172,7 @@ function ListingForm({ token, onBack, onSaved, onSessionExpired, initial, onRelo
     setTitle={setTitle} setDescription={setDescription} setPrice={setPrice} setCategory={setCategory} setCondition={setCondition}
     busy={busy} needsReload={needsReload} error={error} fields={fields} onBack={onBack} onReload={onReload} onSave={publish} />;
 
-  return <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
+  return <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="always">
     <Button title="Back to my listings" disabled={busy || picking} onPress={onBack} />
     <Text style={s.heading}>Create listing</Text>
     <TextInput style={s.input} editable={!busy} accessibilityLabel="Title" placeholder="Title" value={title} onChangeText={setTitle} maxLength={120} />

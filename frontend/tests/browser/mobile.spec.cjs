@@ -53,18 +53,37 @@ test('browse, filter, view, publish and message on a phone', async ({ page, requ
   const title = `Mobile listing ${suffix}`;
   const body = `Is pickup available? ${suffix}`;
   const button = name => page.getByRole('button', { name, exact: true });
-  const back = () => button('Back to marketplace').click();
+  const android = testInfo.project.name === 'Android Chrome';
+  async function tap(control) {
+    if (!android) return control.tap();
+    // The CDP connection to Android uses an existing browser context, where
+    // Playwright cannot set hasTouch. Dispatch a touch in viewport coordinates.
+    await control.click({ trial: true });
+    const box = await control.boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    try {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    } finally {
+      await cdp.detach();
+    }
+  }
+  const back = () => tap(button('Back to marketplace'));
   const layout = () => checkLayout(page, width);
-  const openSellerListing = () => page.getByRole('button').filter({ hasText: E2E_LISTING }).click();
+  const openSellerListing = () => tap(page.getByRole('button').filter({ hasText: E2E_LISTING }));
   let cleanup;
   try {
     await page.goto(process.env.E2E_BASE_URL || '/');
     await page.getByLabel('Search listings').fill(E2E_LISTING);
-    await button('Filters').click();
-    await button('Good').click();
+    await tap(button('Filters'));
+    await tap(button('Good'));
     await layout();
-    await button('Apply filters').click();
-    await page.getByRole('combobox', { name: 'Sort by' }).selectOption('price_asc');
+    await tap(button('Apply filters'));
+    const [sorted] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).searchParams.get('sort') === 'price_asc' && r.ok()),
+      page.getByRole('combobox', { name: 'Sort by' }).selectOption('price_asc'),
+    ]);
+    await sorted.finished();
     await openSellerListing();
     await expect(page.getByText('Status: Active')).toBeVisible();
     const photo = page.getByRole('img', { name: 'Listing photo' }).first();
@@ -73,16 +92,16 @@ test('browse, filter, view, publish and message on a phone', async ({ page, requ
       getComputedStyle(img).objectFit === 'contain')).toBe(true);
     await layout();
 
-    await button('Log in to message seller').click();
+    await tap(button('Log in to message seller'));
     await page.getByLabel('KU email').fill(E2E_EMAIL);
     await page.getByLabel('Password', { exact: true }).fill(E2E_PASSWORD);
-    await button('Log in').click();
+    await tap(button('Log in'));
     await button('Message seller').waitFor();
     await back();
-    await page.getByRole('button', { name: /^Dashboard/ }).click();
+    await tap(page.getByRole('button', { name: /^Dashboard/ }));
     await layout();
-    await button('My listings').click();
-    await button('Create listing').click();
+    await tap(button('My listings'));
+    await tap(button('Create listing'));
     await page.getByLabel('Title', { exact: true }).fill(title);
     await page.getByLabel('Description').fill('Desk accessory for a student.');
     await page.getByLabel('Price in dollars').fill('12.50');
@@ -90,7 +109,7 @@ test('browse, filter, view, publish and message on a phone', async ({ page, requ
     await layout();
     const [published] = await Promise.all([
       page.waitForResponse(r => r.url().endsWith('/api/v1/listings') && r.request().method() === 'POST'),
-      button('Publish listing').click(),
+      tap(button('Publish listing')),
     ]);
     expect(published.status()).toBe(201);
     const created = await published.json();
@@ -105,28 +124,20 @@ test('browse, filter, view, publish and message on a phone', async ({ page, requ
     await expect(page.getByText(title, { exact: true })).toBeVisible();
     await expect(page.getByText('$12.50', { exact: true })).toBeVisible();
     await back();
-    await page.getByRole('button', { name: /^Dashboard/ }).click();
-    await button('My listings').click();
+    await tap(page.getByRole('button', { name: /^Dashboard/ }));
+    await tap(button('My listings'));
     await button(`Edit ${title}`).waitFor();
     await layout();
-    await button(`Edit ${title}`).click();
+    await tap(button(`Edit ${title}`));
     await expect(page.getByLabel('Title', { exact: true })).toHaveValue(title);
     await layout();
-    await button('Cancel').click();
+    await tap(button('Cancel'));
     await back();
     await openSellerListing();
-    await button('Message seller').click();
+    await tap(button('Message seller'));
     const composer = page.getByRole('textbox', { name: 'Message', exact: true });
     const fullHeight = await page.evaluate(() => window.visualViewport.height);
-    const android = testInfo.project.name === 'Android Chrome';
-    if (android) {
-      // Send a real touch to the connected device so its IME opens.
-      const cdp = await page.context().newCDPSession(page);
-      const box = await composer.boundingBox();
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + 20, y: box.y + 20 }] });
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await cdp.detach();
-    }
+    if (android) await tap(composer);
     await composer.fill(body);
     // Desktop device emulators do not show a system keyboard. Exercise the
     // shorter visible area and check both controls before tapping Send.
@@ -147,13 +158,13 @@ test('browse, filter, view, publish and message on a phone', async ({ page, requ
     await layout();
     const [sent] = await Promise.all([
       page.waitForResponse(r => r.request().method() === 'POST' && /\/(conversations|messages)$/.test(new URL(r.url()).pathname)),
-      button('Send').click(),
+      tap(button('Send')),
     ]);
     expect(sent.ok()).toBe(true);
     expect((await sent.json()).message.body).toBe(body);
     await expect(page.getByText(body, { exact: true })).toBeVisible();
     if (!android) await page.setViewportSize({ width, height: 667 });
-    await button('Back to messages').click();
+    await tap(button('Back to messages'));
     await page.getByRole('button').filter({ hasText: E2E_LISTING }).waitFor();
     await layout();
     expect(pageErrors).toEqual([]);
