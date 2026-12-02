@@ -21,13 +21,15 @@ const listing = {
 
 // React, application components, effects, and the API modules execute unchanged.
 // These hosts expose props and events but do not simulate native layout or touch.
-function harness(storedToken, clock) {
+function harness(storedToken, clock, googleResults) {
   const storage = new Map(storedToken ? [[sessionKey, storedToken]] : []);
   const requests = [];
   const replies = new Map();
   const pickerResults = [];
   const appStateListeners = new Set();
   const native = {
+    TurboModuleRegistry: { get: () => googleResults ? {} : null },
+    Alert: { alert: (_title, _message, buttons) => buttons.find(button => button.text === 'Link account').onPress() },
     AppState: { currentState: 'active', addEventListener: (_, listener) => {
       appStateListeners.add(listener);
       return { remove: () => appStateListeners.delete(listener) };
@@ -51,6 +53,12 @@ function harness(storedToken, clock) {
       react: React, 'react/jsx-runtime': require('react/jsx-runtime'), expo: { uuid: { v4: require('node:crypto').randomUUID } },
       'react-native': native, 'expo-status-bar': { StatusBar: 'StatusBar' },
       'expo-secure-store': secureStore,
+      '@react-native-google-signin/google-signin': {
+        GoogleSigninButton: Object.assign(props => React.createElement('Pressable', props),
+          { Size: { Wide: 1 }, Color: { Light: 'light' } }),
+        GoogleSignin: { configure() {}, hasPlayServices: async () => true, hasPreviousSignIn: () => false,
+          signIn: async () => googleResults.shift() },
+      },
       'expo-image': { Image: 'Image' },
       '@expo-google-fonts/plus-jakarta-sans': { useFonts: () => [true] },
       'expo-file-system': {
@@ -74,6 +82,8 @@ function harness(storedToken, clock) {
     },
     globals: {
       setInterval, clearInterval,
+      ...(googleResults && { process: { env: { EXPO_PUBLIC_API_URL: 'https://marketplace.test',
+        EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 'test-web', EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: 'test-ios' } } }),
       ...(clock ? { Date: class extends Date { static now() { return clock.now; } },
         setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout } : {}),
       Blob, TextEncoder,
@@ -184,6 +194,34 @@ function manualClock() {
   };
   return clock;
 }
+
+test('Google cancellation stays on the form and a successful choice exchanges only the code', async t => {
+  const h = harness(null, null, [{ type: 'cancelled' }, { type: 'success', data: {
+    serverAuthCode: 'single-use', idToken: 'provider-token', user: { email: user.email },
+  } }]);
+  const ui = await mount(t, h.App);
+  await press(ui, 'Student login / register');
+  await press(ui, 'Sign in with Google');
+  assert.equal(h.requests.filter(r => r.url.endsWith('/google')).length, 0);
+  h.reply('google', 200, { token, user: { ...user, googleLinked: true } });
+  await press(ui, 'Sign in with Google');
+  assert.deepEqual(JSON.parse(h.requests.find(r => r.url.endsWith('/google')).body), { code: 'single-use' });
+  assert.equal(h.storage.get(sessionKey), token);
+  assert.ok(hasText(ui, 'Google account linked'));
+});
+
+test('a signed-in student links a personal Google identity to the existing marketplace session', async t => {
+  const h = harness(token, null, [{ type: 'success', data: { serverAuthCode: 'link-code', user: { email: 'person@gmail.com' } } }]);
+  h.reply('me', 200, user);
+  const ui = await mount(t, h.App);
+  h.reply('google/link', 200, { ...user, googleLinked: true });
+  await press(ui, 'Link Google account');
+  const link = h.requests.find(r => r.url.endsWith('/google/link'));
+  assert.equal(link.headers.get('Authorization'), `Bearer ${token}`);
+  assert.deepEqual(JSON.parse(link.body), { code: 'link-code' });
+  assert.equal(h.storage.get(sessionKey), token);
+  assert.ok(hasText(ui, 'Google account linked'));
+});
 
 test('public browsing stays available and login/logout preserve the marketplace search', async t => {
   const h = harness();

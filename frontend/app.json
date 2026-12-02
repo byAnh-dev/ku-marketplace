@@ -7,9 +7,11 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
+      "bundleIdentifier": "com.team19.kumarketplace",
       "supportsTablet": true
     },
     "android": {
+      "package": "com.team19.kumarketplace",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -38,6 +40,11 @@
       ],
       "expo-font",
       "expo-image"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "d37c370f-c3ab-4d7d-837f-87d90877a7c5"
+      }
+    }
   }
 }

@@ -6,6 +6,20 @@ func sessionTokenDigest(_ token: String) -> String {
     SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
 }
 
+func publicProfile(_ user: Account, on db: any Database) async throws -> PublicUser {
+    let id = try user.requireID()
+    let linked = try await GoogleIdentity.query(on: db).filter(\.$accountID == id).first() != nil
+    return try PublicUser(user, googleLinked: linked)
+}
+
+func issueSession(for user: Account, on db: any Database) async throws -> LoginResponse {
+    let profile = try await publicProfile(user, on: db)
+    let token = UUID().uuidString + UUID().uuidString
+    try await AuthCredential(userID: profile.id, tokenHash: sessionTokenDigest(token), kind: "session",
+                             expiresAt: Date().addingTimeInterval(7 * 24 * 3600)).create(on: db)
+    return LoginResponse(token: token, user: profile)
+}
+
 // Read the current database state on every request so expiry, revocation and
 // account verification changes apply to auth and listing endpoints alike.
 func currentSession(_ req: Request) async throws -> (Account, AuthCredential) {

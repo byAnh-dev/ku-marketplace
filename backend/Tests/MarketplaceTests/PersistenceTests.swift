@@ -26,12 +26,26 @@ import VaporTesting
         return try response.content.decode(LoginResponse.self)
     }
 
-    private func account(_ app: Application, email: String) async throws -> LoginResponse {
+    private func createAccount(_ app: Application, email: String) async throws -> Account {
         let account = Account(displayName: "Persistent seller", email: email,
                               passwordHash: try await app.password.async.hash(password))
         account.verified = true
         try await account.create(on: app.db)
+        return account
+    }
+
+    private func account(_ app: Application, email: String) async throws -> LoginResponse {
+        _ = try await createAccount(app, email: email)
         return try await login(app, email: email)
+    }
+
+    // Reproduce a session written by the pre-Google app using only its schema.
+    private func legacyAccount(_ app: Application, email: String) async throws -> LoginResponse {
+        let account = try await createAccount(app, email: email)
+        let token = UUID().uuidString + UUID().uuidString
+        try await AuthCredential(userID: account.requireID(), tokenHash: sessionTokenDigest(token),
+                                 kind: "session", expiresAt: Date().addingTimeInterval(3600)).create(on: app.db)
+        return try LoginResponse(token: token, user: PublicUser(account, googleLinked: false))
     }
 
     private func get(_ app: Application, _ path: String, token: String? = nil) async throws -> TestingHTTPResponse {
@@ -179,9 +193,8 @@ import VaporTesting
             app.databases.use(.sqlite(.file(database)), as: .sqlite)
             app.migrations.add(CreateMarketplaceUsers())
             try await app.autoMigrate()
-            registerAuthRoutes(app)
         }) { app in
-            original = try await self.account(app, email: "upgrade@ku.edu")
+            original = try await legacyAccount(app, email: "upgrade@ku.edu")
         }
         let account = try #require(original)
         var created: Listing?
@@ -225,10 +238,9 @@ import VaporTesting
             // Simulate a stop after prepare commits but before Fluent records completion.
             // Deliberately do not register this migration with the migrator.
             try await CreateListings(seedRows: Catalog.samples).prepare(on: app.db)
-            registerAuthRoutes(app)
             configureRoutes(app, catalog: Catalog(database: app.db))
         }) { app in
-            let account = try await self.account(app, email: "migration-recovery@ku.edu")
+            let account = try await legacyAccount(app, email: "migration-recovery@ku.edu")
             owner = account
             created = try await publish(app, title: "Keep this listing", description: "Already stored before migration recovery", token: account.token)
         }
@@ -260,10 +272,9 @@ import VaporTesting
             app.migrations.add(CreateMarketplaceUsers())
             app.migrations.add(CreateListings(seedRows: []))
             try await app.autoMigrate()
-            registerAuthRoutes(app)
             configureRoutes(app, catalog: Catalog(database: app.db))
         }) { app in
-            let seller = try await account(app, email: "edit-upgrade@ku.edu")
+            let seller = try await legacyAccount(app, email: "edit-upgrade@ku.edu")
             owner = seller
             let item = try await publish(app, title: "Original", description: "Original description", token: seller.token)
             listingID = item.id

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { login, register, resendVerification, Session } from './auth';
+import { googleLogin, login, register, resendVerification, Session } from './auth';
+import { chooseGoogleAccount, googleButton as GoogleButton } from './google';
 
 function passwordBytes(password: string): number {
   let bytes = 0;
@@ -51,6 +52,17 @@ export function AuthScreen({ onLogin, onBack }: { onLogin: (session: Session) =>
     finally { inFlight.current = false; setBusy(false); }
   }
 
+  async function signInWithGoogle() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const choice = await chooseGoogleAccount();
+      if (choice) onLogin(await googleLogin(choice.code));
+    } catch (err) { setError(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.'); }
+    finally { inFlight.current = false; setBusy(false); }
+  }
+
   async function submit() {
     if (inFlight.current) return;
     setError(''); setNotice('');
@@ -81,6 +93,8 @@ export function AuthScreen({ onLogin, onBack }: { onLogin: (session: Session) =>
     <Pressable accessibilityRole="button" disabled={busy} onPress={onBack}><Text style={styles.link}>Back to marketplace</Text></Pressable>
     <Text style={styles.heading}>{mode === 'login' ? 'KU student login' : 'Create KU account'}</Text>
     <Text style={styles.body}>A verified @ku.edu address is required to sell and manage listings.</Text>
+    {GoogleButton && <GoogleButton size={GoogleButton.Size.Wide} color={GoogleButton.Color.Light}
+      disabled={busy} onPress={signInWithGoogle} accessibilityLabel="Sign in with Google" />}
     {mode === 'register' && <Text style={styles.body}>After registering, open the link in your KU email within 30 minutes. Then return here to log in.</Text>}
     {mode === 'register' && <TextInput editable={!busy} style={styles.input} placeholder="Display name" accessibilityLabel="Display name" autoCapitalize="words" value={displayName} onChangeText={setDisplayName} />}
     <TextInput editable={!busy} style={styles.input} placeholder="KU email" accessibilityLabel="KU email" autoCapitalize="none" autoCorrect={false} keyboardType="email-address" value={email}

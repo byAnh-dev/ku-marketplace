@@ -81,10 +81,12 @@ struct PublicUser: Content {
     let displayName: String
     let email: String
     let verified: Bool
-    init(_ user: Account) throws {
+    let googleLinked: Bool
+    init(_ user: Account, googleLinked: Bool) throws {
         self.id = try user.requireID()
         self.displayName = user.displayName
         self.email = user.email
         self.verified = user.verified
+        self.googleLinked = googleLinked
     }
 }

@@ -2,7 +2,7 @@ import * as SecureStore from 'expo-secure-store';
 import { apiBase } from './api';
 
 const sessionKey = 'ku_marketplace_session';
-export type PublicUser = { id: string; displayName: string; email: string; verified: boolean };
+export type PublicUser = { id: string; displayName: string; email: string; verified: boolean; googleLinked?: boolean };
 export type Session = { token: string; user: PublicUser };
 type AccountResponse = { ok: boolean; status: number; data: unknown };
 
@@ -68,7 +68,20 @@ export async function resendVerification(email: string): Promise<{ message: stri
 }
 
 export async function login(email: string, password: string): Promise<Session> {
-  const response = await request('login', { email, password });
+  return saveLogin(await request('login', { email, password }));
+}
+
+export async function googleLogin(code: string): Promise<Session> {
+  return saveLogin(await request('google', { code }));
+}
+
+export async function linkGoogleAccount(code: string, token: string): Promise<PublicUser> {
+  const response = await request('google/link', { code }, token);
+  requireSuccess(response);
+  return verifiedUser(response.data);
+}
+
+async function saveLogin(response: AccountResponse): Promise<Session> {
   requireSuccess(response);
   const data = response.data as Partial<Session> | null;
   if (typeof data?.token !== 'string' || !data.token) throw new Error('The account service returned an invalid session.');

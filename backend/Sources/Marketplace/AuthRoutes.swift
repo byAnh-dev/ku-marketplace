@@ -2,8 +2,8 @@ import Fluent
 import Vapor
 
 private func newToken() -> String { UUID().uuidString + UUID().uuidString }
-private func normalizedEmail(_ input: String) -> String { input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
-private func validKUEmail(_ email: String) -> Bool {
+func normalizedEmail(_ input: String) -> String { input.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+func validKUEmail(_ email: String) -> Bool {
     let parts = email.split(separator: "@", omittingEmptySubsequences: false)
     return parts.count == 2 && !parts[0].isEmpty && parts[0].count <= 64 && parts[0].allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || "._%+-".contains($0)) } && parts[1] == "ku.edu"
 }
@@ -89,17 +89,15 @@ func registerAuthRoutes(_ app: Application) {
         let data = try req.content.decode(LoginBody.self)
         let email = normalizedEmail(data.email)
         guard validKUEmail(email), let user = try await Account.query(on: req.db).filter(\.$email == email).first(),
-              try await req.password.async.verify(data.password, created: user.passwordHash) else {
+              !user.passwordHash.isEmpty, try await req.password.async.verify(data.password, created: user.passwordHash) else {
             throw Abort(.unauthorized, reason: "Incorrect email or password.")
         }
         guard user.verified else { throw Abort(.forbidden, reason: "Verify your KU email before logging in.") }
-        let token = newToken()
-        try await AuthCredential(userID: try user.requireID(), tokenHash: sessionTokenDigest(token), kind: "session", expiresAt: Date().addingTimeInterval(7 * 24 * 3600)).create(on: req.db)
-        return try LoginResponse(token: token, user: PublicUser(user))
+        return try await issueSession(for: user, on: req.db)
     }
     auth.get("me") { req async throws -> PublicUser in
         let (user, _) = try await currentSession(req)
-        return try PublicUser(user)
+        return try await publicProfile(user, on: req.db)
     }
     auth.post("logout") { req async throws -> HTTPStatus in
         let (_, credential) = try await currentSession(req)

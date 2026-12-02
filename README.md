@@ -10,6 +10,18 @@ An iOS-first marketplace for University of Kansas students. This Team 19 starter
 4. On a **physical phone**, create `frontend/.env.local` with the line `EXPO_PUBLIC_API_URL=http://<computer-LAN-IP>:8080`. Use your computer's LAN IP address. Connect both devices to the same trusted network and check that the phone can open the health URL. Restart Metro after changing the URL. Never put secrets in an `EXPO_PUBLIC_*` variable.
 5. Run `npm start` and scan the QR code with an Expo Go client compatible with SDK 58. On a Mac with Xcode and an installed iOS simulator, press **i**; for a local native build use `npx expo run:ios`. On Windows use a physical device or Android emulator. To stop the API, run `docker compose down`.
 
+## Google sign-in on iOS and Android
+
+New students can choose **Sign in with Google** with a KU-managed Google account and a verified `@ku.edu` address. Students who already have a marketplace account sign in with their password first, then choose **Link Google account** and confirm the address. This also works with a personal Google account after KU email verification. Linking keeps the student's listings, messages and account ID.
+
+1. In one Google Cloud project, configure the Google Auth Platform consent screen for email and basic profile. If the project is in testing, add your test users. Create a **Web application** OAuth client for the API. The native server-code exchange uses an empty redirect URI.
+2. Create an **iOS** OAuth client with bundle ID `com.team19.kumarketplace` and/or an **Android** client with package name `com.team19.kumarketplace` and the SHA-1 fingerprint of the certificate signing that build. Register the release signing fingerprint for release builds. [Google Sign-In setup for Expo](https://react-native-google-signin.github.io/docs/setting-up/expo)
+3. In the repository root's ignored `.env`, set `GOOGLE_WEB_CLIENT_ID` and `GOOGLE_WEB_CLIENT_SECRET` to the web client's values. Run `docker compose up --build -d`. For a standalone Vapor process, export the same variables in its environment.
+4. In `frontend/.env.local`, set `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` to the same web client ID. For iOS, also set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` to the iOS client ID. Set `EXPO_PUBLIC_API_URL` to your HTTPS API for real accounts. Keep the client secret exclusively on the backend.
+5. Run `npm ci` in `frontend/`, then `npx expo run:ios` on macOS or `npx expo run:android` with the Android toolchain. Rebuild the native app after changing the iOS client ID so its callback scheme is registered. Expo Go supports the existing password flow. The Google button appears in configured native builds.
+
+The app sends Google's one-time authorization code to `POST /api/v1/auth/google`. Vapor exchanges it directly with Google and returns a regular seven-day marketplace session. `POST /api/v1/auth/google/link` takes the same code and a verified marketplace bearer session. The database binds the Google subject to one marketplace account. Google tokens are discarded after exchange. [Google's server-side sign-in flow](https://developers.google.com/identity/sign-in/ios/offline-access)
+
 ## Try the starter
 
 Open the marketplace, search for **DORM** (a word in the lamp description), open the lamp and return to your results. Clear search to restore all active items. Listings with no photos have a placeholder. Details load from the server when opened.
@@ -70,7 +82,7 @@ and My Listings. See [the backend integration contract](backend/README.md)
 for response shapes, email configuration and frontend handoff. Accounts,
 sessions, listings and ordered photo links persist in SQLite.
 
-The [Sprint 1 requirements](https://docs.google.com/document/d/1-CAXYMrqLGVpVqagoc3pTq0-hFtWgDgeiopG4IKuBoI/edit) list eight stories. The [initial architecture](https://docs.google.com/document/d/1yfwpq67uj-kCq9D3l9fatBFhQF8GssEcRgc2EJTU-5M/edit) describes a larger plan. This repository uses React Native in place of SwiftUI and follows the explicit sprint list for search (R7). The client only talks to the API.
+The [Sprint 1 requirements](https://docs.google.com/document/d/1-CAXYMrqLGVpVqagoc3pTq0-hFtWgDgeiopG4IKuBoI/edit) list eight stories. The [initial architecture](https://docs.google.com/document/d/1yfwpq67uj-kCq9D3l9fatBFhQF8GssEcRgc2EJTU-5M/edit) describes a larger plan. This repository uses React Native in place of SwiftUI and follows the explicit sprint list for search (R7).
 
 | Requirements | Starter coverage / next work |
 | --- | --- |

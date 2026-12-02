@@ -156,6 +156,14 @@ Registration requires an exact `ku.edu` email address and a matching password
 of 12–72 UTF-8 bytes. Email verification links expire after 30 minutes. Login
 requires a verified account and returns a session token valid for seven days.
 
+`POST /api/v1/auth/google` accepts `{ "code": "<one-time server authorization code>" }`
+and returns the same session and user shape as password login. New accounts require a
+Google-verified KU address and the `ku.edu` hosted domain. A matching email on an
+existing account requires explicit linking. With a verified bearer session,
+`POST /api/v1/auth/google/link` accepts a fresh code and returns the updated user.
+The `googleLinked` flag is included in login and profile responses.
+See the [Google OAuth configuration](../README.md#google-sign-in-on-ios-and-android).
+
 Resend takes `{ "email": "student@ku.edu" }` without a session or password.
 An accepted request returns `200` with a generic `message` and
 `retryAfterSeconds: 60`; unknown and already verified accounts receive the
