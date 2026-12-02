@@ -1,3 +1,4 @@
+
 services:
   api:
     build: ./backend
@@ -11,9 +12,12 @@ services:
       GOOGLE_WEB_CLIENT_ID: ${GOOGLE_WEB_CLIENT_ID:-}
       GOOGLE_WEB_CLIENT_SECRET: ${GOOGLE_WEB_CLIENT_SECRET:-}
       VERIFICATION_FROM_EMAIL: ${VERIFICATION_FROM_EMAIL:-}
+      PRIVATE_MESSAGE_KEY_BASE64: ${PRIVATE_MESSAGE_KEY_BASE64:-}
+      DEPLOYED_HTTPS: ${DEPLOYED_HTTPS:-false}
     volumes:
       - marketplace-data:/data
       - marketplace-uploads:/app/Public/uploads
+
 volumes:
   marketplace-data:
   marketplace-uploads:

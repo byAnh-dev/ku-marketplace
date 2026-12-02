@@ -4,6 +4,19 @@ This backend supports accounts, sessions, publishing, My Listings and public
 search. Accounts, credentials, listings and ordered photo links persist in
 SQLite. Uploaded image bytes live in the separate upload directory.
 
+## Required environment
+
+| Variable | Purpose |
+| --- | --- |
+| `DATABASE_PATH` | SQLite file, default `marketplace.sqlite` |
+| `PRIVATE_MESSAGE_KEY_BASE64` | 32 random bytes, base64. Private messages are encrypted at rest; without it the messaging routes return `500 Internal Server Error` |
+| `DEV_EMAIL_VERIFICATION` | `true` logs the verification link instead of sending mail |
+| `RESEND_API_KEY` + `VERIFICATION_FROM_EMAIL` | real verification delivery |
+| `DEPLOYED_HTTPS` | `true` adds HSTS once a deployment enforces HTTPS |
+
+Generate the message key with `openssl rand -base64 32`. The CI test stage sets a
+fixture key; a local compose run needs one in the environment or `.env`.
+
 ## Public feed
 
 `GET /api/v1/listings` and `GET /api/v1/listings/:id` read the SQLite catalog.
@@ -29,14 +42,14 @@ Listings already lost by restarting an older in-memory backend cannot be recover
 
 | Request | Success | Other responses |
 | --- | --- | --- |
-| `GET /api/v1/listings?q=dorm&page=1&per=20` | `200`, active listings matching title or description, ignoring case; filtering and pagination run in SQLite. Response headers `X-Page`, `X-Page-Size`, and `X-Has-More` describe the page. | |
+| `GET /api/v1/listings?q=dorm&page=1&per=20&sort=price_asc` | `200`, active listings matching title or description, ignoring case; filtering, ordering and pagination run in SQLite. Response headers `X-Page`, `X-Page-Size`, and `X-Has-More` describe the page. | `422` with `fieldErrors` when a filter value is invalid |
 | `GET /api/v1/listings/:id` | `200`, public active listing | `404` unavailable |
 | `POST /api/v1/listings` | `201`, created listing plus `Location` | `401` missing or invalid session; `422` field errors; `400` malformed JSON |
 | `POST /api/v1/listings/:id/photos` | `200`, listing with ordered replacement photo URLs | `400` malformed multipart; `401` invalid session; `404` not owned or inactive; `422` invalid photos; `413` request too large |
 | `GET /api/v1/me/listings` | `200`, array of owned entries | `401` sign-in required |
 | `GET /api/v1/me/listings/:id` | `200`, owned entry | `401` sign-in required; `404` missing, deleted, or owned by someone else |
 
-An owned entry is `{ "status": "active", "listing": { ... } }`. Its `listing`
+An owned entry is `{ "status": "active", "listing": { ... }, "revision": "...", "editedAt": "..." }`. Its `listing`
 has the same fields as a public listing, including `id`. My Listings includes
 active, reserved, and sold items, and excludes deleted items. Ownership uses a
 stable account ID, never a display name. Owner IDs are not exposed publicly.
@@ -54,6 +67,45 @@ stable account ID, never a display name. Owner IDs are not exposed publicly.
   newest first and the response remains a JSON array for compatibility.
 - `200 []` for a nonempty search means show no results. Display errors separately.
   URL-encode search values.
+
+### Filters
+
+`GET /api/v1/listings` also accepts `category`, `condition`, `minPriceCents`, and
+`maxPriceCents`. They combine with `q` and pagination, apply to active listings
+only, and include both price boundaries.
+
+| Parameter | Rule |
+| --- | --- |
+| `category` | optional, at most 50 characters, matched exactly against the stored label (the form's chip values) |
+| `condition` | optional, one of `New`, `Like new`, `Good`, `Fair`, `Poor` in any case |
+| `minPriceCents` | optional whole number of cents, `0` or more |
+| `maxPriceCents` | optional whole number of cents, `0` or more |
+
+Blank values are ignored, so a cleared filter can be sent as an empty string.
+`minPriceCents` greater than `maxPriceCents`, a non-numeric price, a negative
+price, or an unknown condition returns `422` with the same `fieldErrors` shape
+as publish; several bad values are reported together. An unknown category is not
+an error: it simply matches nothing and returns `200 []`.
+
+### Ordering
+
+`sort` selects the feed order: `newest` (the default), `price_asc`, or
+`price_desc`. Prices compare numerically and the listing id breaks ties, so a
+page is stable when several rows share a price. Any other value returns `422`
+with `fieldErrors.sort`. Keyword, filters, and pagination all keep the chosen
+order.
+
+## Posting date and status
+
+Every public listing carries `postedAt`, a UTC ISO 8601 timestamp from the
+database row. It is the original posting time and never changes: editing a
+listing rotates its `revision` and sets `editedAt` in the owner view instead.
+`editedAt` is absent until the owner edits the listing or changes its status.
+
+Public cards and details only ever show active listings, so the client renders
+`Active`. Owner views read `status` (`active`, `reserved`, `sold`) and hide
+deleted rows. Format `postedAt`/`editedAt` in the device's local timezone; the
+server never sends a pre-formatted string.
 
 ## Publish contract
 
@@ -115,13 +167,13 @@ Sprint 1 records.
 
 Send a bearer session and multipart file parts named `photos[]` in display
 order. The first is the cover. An upload replaces the complete set, with one
-to five JPEG, PNG or HEIC images, each at most 8 MiB and 20 megapixels. The
+to five JPEG, PNG or HEIC images, each at most 5 MiB and 20 megapixels. The
 request body limit is configured as `45mb`, including multipart overhead. Validation errors
 use `fieldErrors.photos`; ownership is checked against an active listing.
 
 libvips fully decodes and re-encodes each image, strips metadata, applies
 orientation and converts HEIC to JPEG. PNG stays PNG. Processed files must
-also fit the 8 MiB limit. Native builds need libvips: `brew install vips` on
+also fit the 5 MiB limit. Native builds need libvips: `brew install vips` on
 macOS or `apt install libvips-dev libheif-plugin-libde265` on Ubuntu 24.04.
 The Dockerfile installs both libvips and the HEIC decoder plugin.
 

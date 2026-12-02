@@ -6,10 +6,18 @@ export const apiBase = (process.env.EXPO_PUBLIC_API_URL || `http://${host}:8080`
 export type Listing = {
   id: string; title: string; description: string; priceCents: number; condition: string;
   category: string; sellerDisplayName: string; pickupArea: string; photoURLs: string[];
+  /** UTC ISO 8601 posting time. */
+  postedAt?: string;
 };
 export type ListingPage = { items: Listing[]; page: number; per: number; hasMore: boolean };
+export type ListingFilters = {
+  category?: string; condition?: string; minPriceCents?: number; maxPriceCents?: number;
+};
+export type ListingSort = 'newest' | 'price_asc' | 'price_desc';
 
-export type OwnedListing = { status: 'active' | 'sold' | 'reserved' | 'deleted'; listing: Listing; revision: string };
+export type OwnedListing = { status: 'active' | 'sold' | 'reserved' | 'deleted'; listing: Listing; revision: string;
+  /** UTC ISO 8601 last change; absent until the owner edits or changes status. */
+  editedAt?: string };
 export type CreateListingBody = {
   title: string; description: string; priceCents: number;
   category: string; condition: string; pickupArea: string;
@@ -28,8 +36,15 @@ async function get<T>(path: string, signal: AbortSignal): Promise<{ value: T; he
   return { value: await response.json(), headers: response.headers };
 }
 
-export async function search(q: string, page: number, signal: AbortSignal): Promise<ListingPage> {
-  const result = await get<Listing[]>(`?q=${encodeURIComponent(q)}&page=${page}&per=20`, signal);
+export async function search(q: string, page: number, filters: ListingFilters, sort: ListingSort,
+  signal: AbortSignal): Promise<ListingPage> {
+  const params = [`q=${encodeURIComponent(q)}`, `page=${page}`, 'per=20'];
+  if (sort !== 'newest') params.push(`sort=${sort}`);
+  if (filters.category) params.push(`category=${encodeURIComponent(filters.category)}`);
+  if (filters.condition) params.push(`condition=${encodeURIComponent(filters.condition)}`);
+  if (filters.minPriceCents !== undefined) params.push(`minPriceCents=${filters.minPriceCents}`);
+  if (filters.maxPriceCents !== undefined) params.push(`maxPriceCents=${filters.maxPriceCents}`);
+  const result = await get<Listing[]>(`?${params.join('&')}`, signal);
   const header = (name: string, fallback: string) => result.headers.get(name) || fallback;
   return { items: result.value, page: Number(header('X-Page', String(page))), per: Number(header('X-Page-Size', '20')),
     hasMore: header('X-Has-More', 'false') === 'true' };
