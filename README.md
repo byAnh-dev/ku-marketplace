@@ -18,6 +18,8 @@ An iOS-first marketplace for University of Kansas students. This Team 19 starter
 
 The browser suite exercises Chrome and WebKit at 360 and 375 px. It checks touch-target bounds, public and owner details, filtering, listing creation and editing navigation, and messaging with a reduced viewport. For Android Chrome, open the test site on a 375 CSS px test device, set `E2E_ANDROID_CDP` to its forwarded Chrome debugging endpoint and `E2E_BASE_URL` to the site, then run `npm run test:web -- --project="Android Chrome"`. On iPhone Safari, repeat browse → filter → details → Dashboard → My listings → Create listing → Message seller, open the real keyboard, and check that the composer and Send remain visible. Native app builds are outside Requirement 17.
 
+**Verification record.** The workflow passed against the Swift API in Chrome and WebKit device emulation at 360 and 375 CSS px. Android Chrome 103 on a Pixel emulator also passed at 375 CSS px with the Android keyboard open. That device used a compatible Playwright 1.48 runner. An on-device iPhone Safari run is pending.
+
 ## Run locally
 
 1. Install Docker Desktop with Linux containers (or Docker Engine with Compose) and Node.js 24 with npm. Start the Docker engine.

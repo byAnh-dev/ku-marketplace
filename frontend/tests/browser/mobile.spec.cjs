@@ -59,10 +59,23 @@ test('browse, filter, view, publish and message on a phone', async ({ page, requ
     // The CDP connection to Android uses an existing browser context, where
     // Playwright cannot set hasTouch. Dispatch a touch in viewport coordinates.
     await control.click({ trial: true });
-    const box = await control.boundingBox();
+    await control.evaluate(el => el.scrollIntoView({ block: 'center' }));
+    // Animated Android keyboard and scroll transitions can move a target
+    // after it becomes visible. Measure again once both have settled.
+    let point;
+    await expect.poll(async () => {
+      const next = await control.evaluate(el => {
+        const rect = el.getBoundingClientRect();
+        const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+        return el.contains(document.elementFromPoint(x, y)) ? { x, y, height: visualViewport.height } : null;
+      });
+      const stable = next && point && next.x === point.x && next.y === point.y && next.height === point.height;
+      point = next;
+      return !!stable;
+    }, { intervals: [160] }).toBe(true);
     const cdp = await page.context().newCDPSession(page);
     try {
-      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }] });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: point.x, y: point.y }] });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
     } finally {
       await cdp.detach();
@@ -75,6 +88,7 @@ test('browse, filter, view, publish and message on a phone', async ({ page, requ
   try {
     await page.goto(process.env.E2E_BASE_URL || '/');
     await page.getByLabel('Search listings').fill(E2E_LISTING);
+    if (android) await page.getByLabel('Search listings').blur();
     await tap(button('Filters'));
     await tap(button('Good'));
     await layout();
