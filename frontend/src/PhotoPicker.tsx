@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Button, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Button } from './Button';
 import { File } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import { ApiError, Listing, PickedPhoto, uploadPhotos } from './api';
@@ -38,7 +39,7 @@ export function PhotoPicker({ photos, onChange, disabled = false, onPickingChang
         seen.add(asset.uri); return true;
       });
       const fitting = fresh.filter(asset => !asset.fileSize || asset.fileSize <= MAX_BYTES);
-      const added = fitting.slice(0, remaining).map(asset => ({ uri: asset.uri }));
+      const added = fitting.slice(0, remaining).map(asset => ({ uri: asset.uri, file: asset.file }));
       if (fitting.length < fresh.length) setNotice('Photos larger than 8 MB were skipped.');
       else if (added.length < fitting.length) setNotice(`Only ${MAX_PHOTOS} photos can be added.`);
       onChange([...photos, ...added]);
@@ -58,14 +59,14 @@ export function PhotoPicker({ photos, onChange, disabled = false, onPickingChang
       <Text style={s.title}>Photos</Text>
       <Text style={s.label}>{photos.length}/{MAX_PHOTOS}</Text>
     </View>
-    <ScrollView horizontal contentContainerStyle={s.strip} showsHorizontalScrollIndicator={false}>
+    <View style={s.strip}>
       {photos.map((photo, index) => <View key={photo.uri}>
         <Pressable disabled={locked} onPress={() => makePrimary(photo.uri)}
           accessibilityRole="button" accessibilityLabel={index === 0 ? 'Primary photo' : `Photo ${index + 1}, make primary`}>
-          <Image source={{ uri: photo.uri }} style={[s.thumb, index === 0 && s.primary]} />
+          <Image resizeMode="contain" source={{ uri: photo.uri }} style={[s.thumb, index === 0 && s.primary]} />
           {index === 0 && <Text style={s.badge}>Primary</Text>}
         </Pressable>
-        <Pressable disabled={locked} onPress={() => remove(photo.uri)} style={s.remove} hitSlop={8}
+        <Pressable disabled={locked} onPress={() => remove(photo.uri)} style={s.remove}
           accessibilityRole="button" accessibilityLabel={`Remove photo ${index + 1}`}>
           <Text style={s.removeText}>✕</Text>
         </Pressable>
@@ -73,7 +74,7 @@ export function PhotoPicker({ photos, onChange, disabled = false, onPickingChang
       {remaining > 0 && <Pressable disabled={locked} onPress={pick} style={[s.thumb, s.add]} accessibilityRole="button" accessibilityLabel="Add photos">
         <Text style={s.addText}>+</Text><Text style={s.label}>Add</Text>
       </Pressable>}
-    </ScrollView>
+    </View>
     {photos.length > 0 && <Text style={s.label}>The first photo is the cover. Tap another photo to make it primary.</Text>}
     {picking && <ActivityIndicator accessibilityLabel="Selecting photos" />}
     {notice && <Text accessibilityRole="alert" style={s.error}>{notice}</Text>}
@@ -97,7 +98,7 @@ export function AddPhotos({ listingId, token, onDone, onBack, onSessionExpired }
     setUploading(true);
     setError(null);
     try {
-      const files = photos.map(photo => new File(photo.uri));
+      const files = photos.map(photo => photo.file ?? new File(photo.uri));
       onDone(await uploadPhotos(listingId, files, token));
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) { onSessionExpired(); return; }
@@ -124,7 +125,7 @@ const s = StyleSheet.create({
   page: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 12, gap: 12 },
   section: { gap: 8 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  strip: { gap: 12, paddingVertical: 4 },
+  strip: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, paddingVertical: 4 },
   heading: { fontSize: 34, fontWeight: '700', color: '#152f52' },
   title: { fontSize: 20, fontWeight: '600', color: '#152f52' },
   label: { color: '#49596b', fontSize: 14, fontWeight: '500' },
@@ -132,7 +133,7 @@ const s = StyleSheet.create({
   thumb: { width: 96, height: 96, borderRadius: 8 },
   primary: { borderWidth: 3, borderColor: '#174d7e' },
   badge: { position: 'absolute', left: 6, bottom: 6, backgroundColor: '#174d7e', color: 'white', fontSize: 11, fontWeight: '700', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, overflow: 'hidden' },
-  remove: { position: 'absolute', top: 4, right: 4, width: 24, height: 24, borderRadius: 12, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
+  remove: { position: 'absolute', top: 4, right: 4, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(0,0,0,0.6)', alignItems: 'center', justifyContent: 'center' },
   removeText: { color: 'white', fontSize: 13, fontWeight: '700' },
   add: { borderWidth: 1.5, borderStyle: 'dashed', borderColor: '#9aa7b5', alignItems: 'center', justifyContent: 'center', backgroundColor: 'white' },
   addText: { fontSize: 28, color: '#49596b' },

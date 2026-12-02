@@ -103,7 +103,7 @@ export function EditListingForm(p: Props) {
       </View>
     </ScrollView>
 
-    <View style={s.footer}>
+    <View testID="edit-footer" style={s.footer}>
       <View style={s.summary}><Text style={[s.caption, bold]}>Listing Price</Text><Text style={[s.total, extraBold]}>{amount}</Text></View>
       <Pressable accessibilityRole="button" accessibilityLabel="Save changes" disabled={p.busy || p.needsReload} onPress={p.onSave}
         style={({ pressed }) => [s.save, (p.busy || p.needsReload) && s.disabled, pressed && s.pressed]}>

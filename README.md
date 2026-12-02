@@ -2,6 +2,22 @@
 
 An iOS-first marketplace for University of Kansas students. This Team 19 starter has a Swift/Vapor HTTP API in `backend/` and an Expo/React Native TypeScript app in `frontend/`. Public browsing runs without credentials or cloud services. The catalog starts with two active sample items and one sold item.
 
+## Sprint 3 · Requirement 17 · Mobile-responsive layout
+
+**8 story points · Priority 22.** As a student, I want to browse and manage marketplace items from my phone. This browser requirement depends on Requirement 16 and the Sprint 1 and Sprint 2 screens.
+
+| Surface | Acceptance criteria |
+| --- | --- |
+| Marketplace and item details | Browse from 360 CSS pixels wide without horizontal scrolling. Search, filters, sort order, prices and full item details stay reachable. Listing photos fit their container and preserve their aspect ratio. |
+| Dashboard, My Listings and listing forms | Signed-in students can reach Messages and My Listings from Dashboard. Navigation, prices, validation messages and actions fit narrow screens. Body text is readable at normal zoom. Buttons, links and form controls have at least 44 × 44 CSS pixels of touch area with space between them. |
+| Messaging | Students can read a thread and reach both the message field and Send while the software keyboard is open. |
+
+**Run the browser app.** From `frontend/`, run `npm ci` and `npm run build:web`. From the repository root, run `docker compose --profile web up --build` and open `http://localhost:8081`. The web server serves the exported app and forwards API and photo requests on the same origin. Set a base64-encoded 32-byte `PRIVATE_MESSAGE_KEY_BASE64` for messaging, as described in the backend README. The browser stores the session token for the current tab. Use the HTTPS site for phone testing, or forward the local port over USB on Android.
+
+**Verify.** Use a disposable verified buyer and another test seller's active listing in Good condition with a unique title and at least one photo. From `frontend/`, install the test browsers with `npx playwright install chrome webkit`. Set `E2E_EMAIL`, `E2E_PASSWORD` and `E2E_LISTING` (the seller listing title), then run `npm run test:web`. `E2E_BASE_URL` defaults to `http://localhost:8081`. The suite uses the running API, publishes and cleans up a test listing in each case, and sends a real message to the test seller.
+
+The browser suite exercises Chrome and WebKit at 360 and 375 px. It checks touch-target bounds, public and owner details, filtering, listing creation and editing navigation, and messaging with a reduced viewport. For Android Chrome, open the test site on a 375 CSS px test device, set `E2E_ANDROID_CDP` to its forwarded Chrome debugging endpoint and `E2E_BASE_URL` to the site, then run `npm run test:web -- --project="Android Chrome"`. On iPhone Safari, repeat browse → filter → details → Dashboard → My listings → Create listing → Message seller, open the real keyboard, and check that the composer and Send remain visible. Native app builds are outside Requirement 17.
+
 ## Run locally
 
 1. Install Docker Desktop with Linux containers (or Docker Engine with Compose) and Node.js 24 with npm. Start the Docker engine.

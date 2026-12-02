@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Button, FlatList, Image, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Button } from './src/Button';
 import { StatusBar } from 'expo-status-bar';
 import { ApiError, detail, Listing, ListingFilters, ListingSort, ownedListing, photoURL, search } from './src/api';
 import { listingCategories, listingConditions } from './src/listingChoices';
@@ -38,7 +39,10 @@ function Feedback({ state, retry }: { state: Exclude<State<never>, {phase: 'read
 }
 
 function Photo({ uri }: { uri?: string }) {
-  return uri ? <Image accessibilityLabel="Listing photo" source={{ uri: photoURL(uri) }} style={s.photo} /> :
+  if (uri && Platform.OS === 'web') {
+    return <img className="listing-photo" alt="Listing photo" src={photoURL(uri)} />;
+  }
+  return uri ? <Image resizeMode="contain" accessibilityLabel="Listing photo" source={{ uri: photoURL(uri) }} style={s.photo} /> :
     <View style={[s.photo, s.placeholder]}><Text style={s.label}>No photo</Text></View>;
 }
 
@@ -154,17 +158,21 @@ function Market({ query, setQuery, filters, setFilters, sort, setSort, open, acc
     setFilters({});
   }
 
-  return <View style={[s.page, s.fill]}>
+  return <ScrollView style={s.fill} contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
     <Text style={s.label}>UNIVERSITY OF KANSAS</Text><Text style={s.heading}>KU Marketplace</Text>
     {account}
     <TextInput style={s.input} accessibilityLabel="Search listings" placeholder="Search items by keyword" placeholderTextColor="#606975" value={query} onChangeText={setQuery} />
-    <View style={s.chips}>{sortChoices.map(choice =>
+    {Platform.OS === 'web' ? <label className="market-sort">Sort by
+      <select value={sort} onChange={event => setSort(event.currentTarget.value as ListingSort)}>
+        {sortChoices.map(choice => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
+      </select>
+    </label> : <View style={s.chips}>{sortChoices.map(choice =>
       <Pressable key={choice.value} accessibilityRole="button" accessibilityLabel={choice.label}
         accessibilityState={{ selected: sort === choice.value }}
         onPress={() => setSort(choice.value)}
         style={[s.chip, sort === choice.value && s.activeChip]}>
         <Text style={[s.chipText, sort === choice.value && s.activeChipText]}>{choice.label}</Text>
-      </Pressable>)}</View>
+      </Pressable>)}</View>}
     <View style={s.filterRow}>
       <Button title="Filters" onPress={() => setPanelOpen(open => !open)} />
       {applied > 0 && <Text style={s.label}>{applied} applied</Text>}
@@ -188,7 +196,7 @@ function Market({ query, setQuery, filters, setFilters, sort, setSort, open, acc
           <Text style={[s.chipText, draft.condition === value && s.activeChipText]}>{value}</Text>
         </Pressable>)}</View>
       <Text style={s.label}>Price range (USD)</Text>
-      <View style={s.priceRow}>
+      <View testID="price-range" style={s.priceRow}>
         <TextInput accessibilityLabel="Minimum price" placeholder="Min" placeholderTextColor="#606975" keyboardType="decimal-pad"
           value={draft.minimum} onChangeText={minimum => setDraft(current => ({ ...current, minimum }))} style={[s.input, s.priceInput]} />
         <TextInput accessibilityLabel="Maximum price" placeholder="Max" placeholderTextColor="#606975" keyboardType="decimal-pad"
@@ -199,19 +207,20 @@ function Market({ query, setQuery, filters, setFilters, sort, setSort, open, acc
     </View>}
     {query.length > 0 && <Button title="Clear search" onPress={() => setQuery('')} />}
     {state.phase !== 'ready' ? <Feedback state={state} retry={retry} /> :
-      <FlatList data={state.value.items} keyExtractor={item => item.id}
-        ListEmptyComponent={<Text style={s.body}>{applied > 0 ? 'No listings match these filters.' :
+      <>
+        {state.value.items.length === 0 && <Text style={s.body}>{applied > 0 ? 'No listings match these filters.' :
           query.trim() ? 'No matching items. Try another keyword.' : 'No active listings yet.'}</Text>}
-        renderItem={({ item }) => <Pressable accessibilityRole="button" style={s.card} onPress={() => open(item.id)}>
+        {state.value.items.map(item => <Pressable key={item.id} accessibilityRole="button" style={s.card} onPress={() => open(item.id)}>
           <Photo uri={item.photoURLs[0]} /><Text style={s.label}>{item.category}</Text>
           <Text style={s.title}>{item.title}</Text><Text style={s.price}>{money(item.priceCents)}</Text>
           {!!postedLabel(item.postedAt) && <Text style={s.label}>{postedLabel(item.postedAt)}</Text>}
-        </Pressable>}
-        ListFooterComponent={<View style={s.pagination}>
+        </Pressable>)}
+        <View style={s.pagination}>
           {page > 1 && <Button title="Previous page" onPress={() => setPage(current => current - 1)} />}
           {state.value.hasMore && <Button title="Next page" onPress={() => setPage(current => current + 1)} />}
-        </View>} />}
-  </View>;
+        </View>
+      </>}
+  </ScrollView>;
 }
 
 export default function App() {
@@ -219,6 +228,7 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<ListingFilters>({});
   const [sort, setSort] = useState<ListingSort>('newest');
+  const [dashboardOpen, setDashboardOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [myListingsOpen, setMyListingsOpen] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
@@ -242,7 +252,7 @@ export default function App() {
   async function signOut() {
     if (!session) return;
     setSigningOut(true); setAuthError('');
-    try { await logout(session.token); setMessageScreen(null); setSession(null); }
+    try { await logout(session.token); setDashboardOpen(false); setMessageScreen(null); setSession(null); }
     catch { setAuthError('Could not finish logging out. Check your connection and try again.'); }
     finally { setSigningOut(false); }
   }
@@ -266,16 +276,16 @@ export default function App() {
     finally { setLinking(false); }
   }
   const sessionExpired = useCallback(() => {
-    setSession(null); setMessageScreen(null); setMyListingsOpen(false); setAuthOpen(true);
+    setDashboardOpen(false); setSession(null); setMessageScreen(null); setMyListingsOpen(false); setAuthOpen(true);
   }, []);
   const poll = useMessageRefresh(session, sessionExpired);
   const account = restoring ? <ActivityIndicator accessibilityLabel="Restoring session" /> : restoreError ? <View>
     <Text accessibilityRole="alert" style={s.body}>{restoreError}</Text>
     <Button title="Retry session" onPress={() => setRestoreAttempt(n => n + 1)} />
-  </View> : session ? <View style={{ gap: 4 }}>
+  </View> : session ? <View style={{ gap: 12 }}>
     <Text style={s.body}>Signed in as {session.user.displayName}</Text>
-    <Button title={poll.counts?.total ? `Messages (${poll.counts.total} unread)` : 'Messages'} disabled={signingOut} onPress={() => setMessageScreen({ kind: 'inbox' })} />
-    <Button title="My listings" disabled={signingOut} onPress={() => setMyListingsOpen(true)} />
+    <Button title={poll.counts?.total ? `Messages (${poll.counts.total} unread)` : 'Messages'} disabled={signingOut} onPress={() => { setDashboardOpen(false); setMessageScreen({ kind: 'inbox' }); }} />
+    <Button title="My listings" disabled={signingOut} onPress={() => { setDashboardOpen(false); setMyListingsOpen(true); }} />
     {!!googleButton && (session.user.googleLinked ? <Text style={s.label}>Google account linked</Text> :
       <Button title={linking ? 'Linking Google account…' : 'Link Google account'} disabled={signingOut || linking} onPress={linkGoogle} />)}
     <Button title={signingOut ? 'Logging out...' : 'Log out'} disabled={signingOut || linking} onPress={signOut} />
@@ -291,7 +301,13 @@ export default function App() {
         contact={(listing, existing) => session ? setMessageScreen(existing ? { kind: 'thread', conversation: existing } : { kind: 'new', listing }) : setAuthOpen(true)} /> :
       myListingsOpen && session ? <MyListings token={session.token} onBack={() => setMyListingsOpen(false)} onViewOwned={setId}
         onOpen={listing => { setMyListingsOpen(false); setId(listing.id); }} onSessionExpired={sessionExpired} /> :
-      <Market query={query} setQuery={setQuery} filters={filters} setFilters={setFilters} sort={sort} setSort={setSort} open={setId} account={account} />}
+      session && dashboardOpen ? <ScrollView contentContainerStyle={s.page}>
+        <Button title="Back to marketplace" onPress={() => setDashboardOpen(false)} />
+        <Text accessibilityRole="header" style={s.heading}>Dashboard</Text>
+        {account}
+      </ScrollView> :
+      <Market query={query} setQuery={setQuery} filters={filters} setFilters={setFilters} sort={sort} setSort={setSort} open={setId}
+        account={Platform.OS === 'web' && session ? <Button title={poll.counts?.total ? `Dashboard (${poll.counts.total} unread)` : 'Dashboard'} onPress={() => setDashboardOpen(true)} /> : account} />}
   </SafeAreaView>;
 }
 
@@ -303,17 +319,17 @@ const s = StyleSheet.create({
   label: { color: '#49596b', fontSize: 14, fontWeight: '500' },
   input: { borderWidth: 1, borderColor: '#9aa7b5', borderRadius: 8, backgroundColor: 'white', padding: 12, color: '#152f52' },
   card: { borderRadius: 12, backgroundColor: 'white', padding: 14, gap: 6, marginBottom: 12 },
-  photo: { width: '100%', height: 120, borderRadius: 8 },
+  photo: { width: '100%', aspectRatio: 16 / 9, borderRadius: 8 },
   pagination: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8 },
   filterRow: { flexDirection: 'row', gap: 12, alignItems: 'center', flexWrap: 'wrap' },
   filterPanel: { gap: 8, backgroundColor: 'white', borderRadius: 12, padding: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, borderColor: '#9aa7b5', borderRadius: 999, paddingVertical: 6, paddingHorizontal: 12 },
+  chip: { borderWidth: 1, borderColor: '#9aa7b5', borderRadius: 999, minHeight: 44, justifyContent: 'center', paddingVertical: 6, paddingHorizontal: 12 },
   activeChip: { backgroundColor: '#152f52', borderColor: '#152f52' },
   chipText: { color: '#152f52', fontSize: 14 },
   activeChipText: { color: 'white' },
   priceRow: { flexDirection: 'row', gap: 8 },
-  priceInput: { flex: 1 },
+  priceInput: { flexGrow: 1, flexBasis: 'auto' },
   error: { color: '#b00020' },
   placeholder: { backgroundColor: '#e7edf0', alignItems: 'center', justifyContent: 'center' },
   price: { color: '#174d7e', fontSize: 20, fontWeight: '700' },

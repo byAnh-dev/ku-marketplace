@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Button } from './Button';
 import { File } from 'expo-file-system';
 import { ApiError, createListing, CreateListingBody, Listing, myListings, OwnedListing, editListing, ownedListing, PickedPhoto } from './api';
 import { AddPhotos, PhotoPicker } from './PhotoPicker';
@@ -153,7 +154,7 @@ function ListingForm({ token, onBack, onSaved, onSessionExpired, initial, onRelo
     try {
       const listing = initial
         ? (await editListing(initial.listing.id, draft, initial.revision, token)).listing
-        : await createListing(draft, token, photos.map(photo => new File(photo.uri)));
+        : await createListing(draft, token, photos.map(photo => photo.file ?? new File(photo.uri)));
       onSaved(listing);
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 401) { onSessionExpired(); return; }
@@ -197,5 +198,5 @@ const s = StyleSheet.create({
   error: { color: '#b3261e', fontSize: 15 },
   input: { borderWidth: 1, borderColor: '#9aa7b5', borderRadius: 8, backgroundColor: 'white', padding: 12, color: '#152f52' },
   card: { borderRadius: 12, backgroundColor: 'white', padding: 14, gap: 8 },
-  conditions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
+  conditions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

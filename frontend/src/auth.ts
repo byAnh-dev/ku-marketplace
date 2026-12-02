@@ -1,4 +1,4 @@
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from './sessionStore';
 import { apiBase } from './api';
 
 const sessionKey = 'ku_marketplace_session';

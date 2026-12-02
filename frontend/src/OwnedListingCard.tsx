@@ -53,13 +53,13 @@ export function OwnedListingCard(p: Props) {
   }
 
   return <View style={s.card}>
-    <View style={s.row}>
+    <View testID="owned-summary" style={s.row}>
       <View style={s.photoBox}>
-        {listing.photoURLs[0] ? <Image accessibilityLabel={`Cover photo for ${listing.title}`}
+        {listing.photoURLs[0] ? <Image resizeMode="contain" accessibilityLabel={`Cover photo for ${listing.title}`}
           source={{ uri: photoThumbnailURL(listing.photoURLs[0]) }} style={s.photo} /> : <View style={[s.photo, s.placeholder]}><Text style={[s.small, font]}>No photo</Text></View>}
         <Text style={[s.condition, bold]}>{listing.condition}</Text>
       </View>
-      <View style={s.details}>
+      <View testID="owned-details" style={s.details}>
         <View style={s.priceRow}><Text style={[s.price, bold]}>${(listing.priceCents / 100).toFixed(2)}</Text>
           <Text style={[s.status, bold, status === 'sold' && s.sold]}>{status === 'sold' ? 'Sold' : status === 'reserved' ? 'Reserved' : 'Active'}</Text></View>
         <Text style={[s.title, bold]}>{listing.title}</Text>
@@ -114,14 +114,14 @@ const s = StyleSheet.create({
   priceRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 4 },
   price: { fontSize: 22, lineHeight: 28, color: '#003b8c' },
   title: { fontSize: 18, lineHeight: 24, color: '#111c2d' },
-  small: { fontSize: 14, lineHeight: 20, color: '#424653' },
+  small: { fontSize: 16, lineHeight: 22, color: '#424653' },
   status: { fontSize: 10, color: '#003b8c', backgroundColor: '#e7eeff', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 3 },
   sold: { color: '#146345', backgroundColor: '#e5f5ed' },
   actions: { flexDirection: 'row', gap: 6, marginTop: 4, flexWrap: 'wrap' },
   secondaryActions: { flexDirection: 'row', gap: 6, flexWrap: 'wrap' },
-  action: { flexGrow: 1, flexDirection: 'row', gap: 4, backgroundColor: '#e7eeff', borderRadius: 8, minHeight: 36, paddingHorizontal: 10, paddingVertical: 8, justifyContent: 'center', alignItems: 'center' },
+  action: { flexGrow: 1, flexDirection: 'row', gap: 4, backgroundColor: '#e7eeff', borderRadius: 8, minHeight: 44, paddingHorizontal: 10, paddingVertical: 8, justifyContent: 'center', alignItems: 'center' },
   dangerAction: { backgroundColor: '#e7eeff' },
-  actionText: { fontSize: 11, lineHeight: 16, color: '#0051ba' },
+  actionText: { fontSize: 14, lineHeight: 20, color: '#0051ba' },
   dangerText: { color: '#bc0008' },
   confirmation: { backgroundColor: '#f0f3ff', padding: 12, borderRadius: 12, gap: 8 },
   confirmTitle: { fontSize: 14, color: '#111c2d' },

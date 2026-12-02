@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { uuid } from 'expo';
-import { ActivityIndicator, AppState, Button, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { messageId } from './messageId';
+import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Button } from './Button';
 import { ApiError, type Listing } from './api';
 import type { Session } from './auth';
 import { setBlocked } from './blocks';
@@ -112,7 +113,7 @@ export function InboxScreen({ session, poll, back, onExpired, open }: Shared & {
     {rows ? <FlatList data={rows} keyExtractor={row => row.id}
       ListEmptyComponent={<Text>No conversations yet.</Text>}
       renderItem={({ item }) => <Pressable accessibilityRole="button" style={s.row} onPress={() => open(item)}>
-        <Text style={s.subtitle}>{item.listingTitle}</Text><Text>{item.peerDisplayName}</Text>
+        <Text style={s.subtitle}>{item.listingTitle}</Text><Text style={s.body}>{item.peerDisplayName}</Text>
         {!!unread.get(item.id) && <Text>{unread.get(item.id)} unread</Text>}
         {!item.canMessage && <Text>Read-only</Text>}
       </Pressable>} /> : !error && <ActivityIndicator accessibilityLabel="Loading conversations" />}
@@ -211,7 +212,7 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
     if (inFlight.current || !state.canMessage || !draft.trim()) return;
     inFlight.current = true; setBusy(true); setSendError('');
     try {
-      if (pending.current?.body !== draft) pending.current = { body: draft, key: uuid.v4() };
+      if (pending.current?.body !== draft) pending.current = { body: draft, key: messageId() };
       const to = id ? { conversationId: id } : { listingId: screen.kind === 'new' ? screen.listing.id : screen.conversation.listingId };
       const result = await sendMessage(session.token, to, draft, pending.current.key);
       if (!mounted.current) return;
@@ -238,15 +239,18 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
     }
   }
   return <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <Button title={id ? 'Back to messages' : 'Back to listing'} onPress={() => back(!!id)} disabled={busy} />
-    <Text style={s.heading}>{screen.kind === 'new' ? screen.listing.title : screen.conversation.listingTitle}</Text>
-    <Text>{screen.kind === 'new' ? screen.listing.sellerDisplayName : screen.conversation.peerDisplayName}</Text>
-    {!!id && <Button title={state.blockedByMe ? 'Unblock user' : 'Block user'} onPress={toggleBlock} disabled={busy} />}
-    {!!historyError && <Text accessibilityRole="alert">{historyError}</Text>}
-    {hasOlder && <Button title="Load older messages" disabled={olderBusy} onPress={loadOlder} />}
-    <FlatList style={{ flex: 1 }} inverted data={[...messages].reverse()} keyExtractor={item => String(item.sequence)}
+    <ScrollView style={s.threadHeader} contentContainerStyle={s.headerContent} keyboardShouldPersistTaps="handled">
+      <Button title={id ? 'Back to messages' : 'Back to listing'} onPress={() => back(!!id)} disabled={busy} />
+      <Text style={s.heading}>{screen.kind === 'new' ? screen.listing.title : screen.conversation.listingTitle}</Text>
+      <Text style={s.body}>{screen.kind === 'new' ? screen.listing.sellerDisplayName : screen.conversation.peerDisplayName}</Text>
+      {!!id && <Button title={state.blockedByMe ? 'Unblock user' : 'Block user'} onPress={toggleBlock} disabled={busy} />}
+      {!!historyError && <Text accessibilityRole="alert">{historyError}</Text>}
+      {hasOlder && <Button title="Load older messages" disabled={olderBusy} onPress={loadOlder} />}
+    </ScrollView>
+    {/* A new thread receives its ID on the first send. FlatList binds its read-receipt callback at mount. */}
+    <FlatList key={id ?? 'new'} style={{ flex: 1, minHeight: 0 }} keyboardShouldPersistTaps="handled" inverted data={[...messages].reverse()} keyExtractor={item => String(item.sequence)}
       maintainVisibleContentPosition={{ minIndexForVisible: 0 }} viewabilityConfig={viewabilityConfig} onViewableItemsChanged={onViewableItemsChanged}
-      renderItem={({ item }) => <View style={s.row}><Text style={s.subtitle}>{item.senderDisplayName}</Text><Text>{item.body}</Text>
+      renderItem={({ item }) => <View style={s.row}><Text style={s.subtitle}>{item.senderDisplayName}</Text><Text style={s.body}>{item.body}</Text>
         <Text>{new Date(item.createdAt).toLocaleString()}</Text></View>} />
     {!!sendError && <Text accessibilityRole="alert">{sendError}</Text>}
     {state.canMessage ? <><TextInput multiline accessibilityLabel="Message" placeholder="Write a message" style={s.input} editable={!busy}
@@ -257,7 +261,10 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
 
 const s = StyleSheet.create({
   page: { flex: 1, padding: 16, gap: 8, backgroundColor: '#f7f6f1' },
+  threadHeader: { flexGrow: 0, maxHeight: '40%' },
+  headerContent: { gap: 8 },
   heading: { fontSize: 26, fontWeight: '700', color: '#152f52' },
+  body: { fontSize: 16, lineHeight: 23 },
   subtitle: { fontSize: 16, fontWeight: '600', color: '#152f52' },
   row: { padding: 12, marginVertical: 4, gap: 4, borderRadius: 8, backgroundColor: 'white' },
   input: { color: '#152f52', backgroundColor: 'white', borderColor: '#9aa7b5', borderWidth: 1, padding: 10, borderRadius: 8, maxHeight: 110 },
