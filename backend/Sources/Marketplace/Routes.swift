@@ -32,6 +32,8 @@ func configureRoutes(
         ["status": "ok"]
     }
 
+    registerTrustSafetyRoutes(app)
+
     let listings = app.grouped("api", "v1", "listings")
 
     // Public browse and pagination.

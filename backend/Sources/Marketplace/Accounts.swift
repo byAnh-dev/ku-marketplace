@@ -9,6 +9,10 @@ final class Account: Model, @unchecked Sendable {
     @Field(key: "email") var email: String
     @Field(key: "password_hash") var passwordHash: String
     @Field(key: "verified") var verified: Bool
+    /// "admin" unlocks the moderator queue; nil means a normal student account.
+    @OptionalField(key: "role") var role: String?
+    @OptionalField(key: "suspended_at") var suspendedAt: Date?
+    @OptionalField(key: "suspension_reason") var suspensionReason: String?
 
     init() {}
     init(displayName: String, email: String, passwordHash: String) {
