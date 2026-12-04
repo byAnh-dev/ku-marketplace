@@ -163,6 +163,34 @@ listings, Cancel without saving, and Reload listing to discard the local draft
 and retrieve current values. The additive revision migration preserves existing
 Sprint 1 records.
 
+## Trust, safety and moderation
+
+Requirement 20. `POST /api/v1/listings/:id/reports` with `{ reason, comment? }`
+files a report. The caller must be verified, must not own the listing, and may
+report a given listing once (`409` after that). `reason` must be one of
+`prohibited-item`, `scam-or-fraud`, `harassment`, `spam`, `other`; the comment is
+capped at 500 characters. Both failures come back as `422` with field errors.
+Reports are visible to moderators only; the seller never learns who reported.
+
+Requirement 21. Accounts carry an optional `role`; `"admin"` unlocks
+`GET /api/v1/admin/reports?status=open` and the moderator actions:
+`POST /api/v1/admin/reports/:id/dismiss`, `POST /api/v1/admin/reports/:id/remove-listing`,
+`POST /api/v1/admin/users/:id/suspend` (body `{ reason? }`) and
+`POST /api/v1/admin/users/:id/unsuspend`. Removing a listing sets it to
+`deleted`, which hides it from every buyer while keeping it in the owner's
+history. Every action writes a `moderation_audit` row with the moderator, the
+action, the target and the reason.
+
+Requirement 22. A suspended account is rejected by the session check on every
+authenticated route (`403`), so suspension blocks listing, editing, offers and
+messaging at once; `unsuspend` restores access immediately. Moderators cannot
+suspend themselves.
+
+Requirement 34. `GET /api/v1/rules` is public and returns the Marketplace Rules
+(prohibited items, conduct, reporting, moderator powers), `lastUpdated`, a
+payment disclaimer and meeting-safety guidance. The app shows the disclaimer and
+safety line on listing details, next to Make Offer, and on the Rules screen.
+
 ## Photo upload
 
 Send a bearer session and multipart file parts named `photos[]` in display
