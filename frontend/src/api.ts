@@ -112,6 +112,9 @@ export const ownedListing = (id: string, token: string, signal: AbortSignal) =>
   authenticatedRequest<OwnedListing>(`me/listings/${encodeURIComponent(id)}`, token, undefined, signal);
 export const editListing = (id: string, draft: CreateListingBody, revision: string, token: string) =>
   authenticatedRequest<OwnedListing>(`listings/${encodeURIComponent(id)}`, token, JSON.stringify(draft), undefined, { revision });
+export const setListingStatus = (id: string, status: 'active' | 'reserved' | 'sold', revision: string, token: string) =>
+  authenticatedRequest<OwnedListing>(`listings/${encodeURIComponent(id)}/status`, token, JSON.stringify({ status }), undefined,
+    { revision, method: 'POST' });
 export const markListingSold = (id: string, revision: string, token: string) =>
   authenticatedRequest<OwnedListing>(`listings/${encodeURIComponent(id)}/sold`, token, undefined, undefined, { revision, method: 'POST' });
 export const deleteListing = (id: string, revision: string, token: string) =>

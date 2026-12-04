@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image as AssetImage } from 'expo-image';
 import { useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans';
-import { ApiError, deleteListing, Listing, markListingSold, OwnedListing, photoThumbnailURL } from './api';
+import { ApiError, deleteListing, Listing, markListingSold, OwnedListing, photoThumbnailURL, setListingStatus } from './api';
 import { formatDate, postedLabel } from './dates';
 
 type Props = {
@@ -43,6 +43,20 @@ export function OwnedListingCard(p: Props) {
     }
   }
 
+  async function move(to: 'active' | 'reserved') {
+    if (inFlight.current || locked || stale) return;
+    inFlight.current = true; setBusy(true); p.onBusy(true); setError('');
+    try {
+      p.onChanged(await setListingStatus(listing.id, to, p.item.revision, p.token));
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401) { p.onSessionExpired(); return; }
+      setError(failure instanceof Error ? failure.message : 'Could not update this listing.');
+      if (failure instanceof ApiError && [403, 404, 409, 428].includes(failure.status)) setStale(true);
+    } finally {
+      inFlight.current = false; setBusy(false); p.onBusy(false);
+    }
+  }
+
   function action(label: string, text: string, onPress: () => void, danger = false) {
     return <Pressable accessibilityRole="button" accessibilityLabel={label} disabled={locked || stale}
       onPress={onPress} style={({ pressed }) => [s.action, danger && s.dangerAction, (locked || stale) && s.disabled, pressed && s.pressed]}>
@@ -69,7 +83,10 @@ export function OwnedListingCard(p: Props) {
         {!confirmation && <>
           <View style={s.actions}>
             {status === 'active' && action(`Edit ${listing.title}`, 'Edit', p.onEdit)}
+            {status === 'active' && action(`Reserve ${listing.title}`, 'Reserve', () => { void move('reserved'); })}
             {(status === 'active' || status === 'reserved') && action(`Mark sold ${listing.title}`, 'Mark Sold', () => setConfirmation('sold'), true)}
+            {status === 'reserved' && action(`Make ${listing.title} active`, 'Mark Active', () => { void move('active'); })}
+            {status === 'sold' && action(`Make ${listing.title} active`, 'Mark Active', () => { void move('active'); })}
             {status === 'sold' && <Text style={[s.small, font]}>No longer visible to buyers</Text>}
           </View>
         </>}
