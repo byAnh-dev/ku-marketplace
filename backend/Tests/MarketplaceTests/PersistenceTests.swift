@@ -192,6 +192,8 @@ import VaporTesting
         try await withApp(configure: { app in
             app.databases.use(.sqlite(.file(database)), as: .sqlite)
             app.migrations.add(CreateMarketplaceUsers())
+            // Accounts carry moderation fields now, so a partial test schema must too.
+            app.migrations.add(AddAccountModeration())
             try await app.autoMigrate()
         }) { app in
             original = try await legacyAccount(app, email: "upgrade@ku.edu")
@@ -234,6 +236,8 @@ import VaporTesting
         try await withApp(configure: { app in
             app.databases.use(.sqlite(.file(database)), as: .sqlite)
             app.migrations.add(CreateMarketplaceUsers())
+            // Accounts carry moderation fields now, so a partial test schema must too.
+            app.migrations.add(AddAccountModeration())
             try await app.autoMigrate()
             // Simulate a stop after prepare commits but before Fluent records completion.
             // Deliberately do not register this migration with the migrator.
@@ -270,6 +274,8 @@ import VaporTesting
         try await withApp(configure: { app in
             app.databases.use(.sqlite(.file(database)), as: .sqlite)
             app.migrations.add(CreateMarketplaceUsers())
+            // Accounts carry moderation fields now, so a partial test schema must too.
+            app.migrations.add(AddAccountModeration())
             app.migrations.add(CreateListings(seedRows: []))
             try await app.autoMigrate()
             configureRoutes(app, catalog: Catalog(database: app.db))
