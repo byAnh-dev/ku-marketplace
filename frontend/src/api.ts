@@ -107,6 +107,30 @@ export async function authenticatedRequest<T>(path: string, token: string, body?
   }
 }
 
+export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'withdrawn';
+export type OfferView = {
+  id: string; listingID: string; listingTitle: string; amountCents: number; note?: string | null;
+  status: OfferStatus; createdAt: string; decidedAt?: string | null; counterparty: string;
+};
+export type OffersBoard = { received: OfferView[]; sent: OfferView[] };
+export type AcceptedOffer = { offer: OfferView; listing: Listing; revision: string };
+
+export const makeOffer = (listingID: string, amountCents: number, note: string, token: string) =>
+  authenticatedRequest<OfferView>(`listings/${encodeURIComponent(listingID)}/offers`, token,
+    JSON.stringify({ amountCents, note: note.trim() ? note.trim() : null }));
+
+export const myOffers = (token: string, signal: AbortSignal) =>
+  authenticatedRequest<OffersBoard>('me/offers', token, undefined, signal);
+
+export const withdrawOffer = (id: string, token: string) =>
+  authenticatedRequest<OfferView>(`offers/${encodeURIComponent(id)}/withdraw`, token, undefined, undefined, { method: 'POST' });
+
+export const acceptOffer = (id: string, token: string) =>
+  authenticatedRequest<AcceptedOffer>(`offers/${encodeURIComponent(id)}/accept`, token, undefined, undefined, { method: 'POST' });
+
+export const declineOffer = (id: string, token: string) =>
+  authenticatedRequest<OfferView>(`offers/${encodeURIComponent(id)}/decline`, token, undefined, undefined, { method: 'POST' });
+
 export type RulesSection = { title: string; items: string[] };
 export type RulesPage = {
   lastUpdated: string; paymentDisclaimer: string; meetingSafety: string[]; sections: RulesSection[];
@@ -129,6 +153,9 @@ export const ownedListing = (id: string, token: string, signal: AbortSignal) =>
   authenticatedRequest<OwnedListing>(`me/listings/${encodeURIComponent(id)}`, token, undefined, signal);
 export const editListing = (id: string, draft: CreateListingBody, revision: string, token: string) =>
   authenticatedRequest<OwnedListing>(`listings/${encodeURIComponent(id)}`, token, JSON.stringify(draft), undefined, { revision });
+export const setListingStatus = (id: string, status: 'active' | 'reserved' | 'sold', revision: string, token: string) =>
+  authenticatedRequest<OwnedListing>(`listings/${encodeURIComponent(id)}/status`, token, JSON.stringify({ status }), undefined,
+    { revision, method: 'POST' });
 export const markListingSold = (id: string, revision: string, token: string) =>
   authenticatedRequest<OwnedListing>(`listings/${encodeURIComponent(id)}/sold`, token, undefined, undefined, { revision, method: 'POST' });
 export const deleteListing = (id: string, revision: string, token: string) =>

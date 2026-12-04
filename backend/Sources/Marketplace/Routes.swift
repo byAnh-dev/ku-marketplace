@@ -33,6 +33,7 @@ func configureRoutes(
     }
 
     registerTrustSafetyRoutes(app)
+    registerOfferRoutes(app)
 
     let listings = app.grouped("api", "v1", "listings")
 
@@ -285,6 +286,39 @@ func configureRoutes(
         )
     }
 
+    // Requirement 29: the seller moves a listing between Active, Reserved and
+    // Sold. Deletion keeps its own route because the app hides deleted rows.
+    managed.post(":id", "status") {
+        req async throws -> Response in
+
+        let body = try req.content.decode(StatusUpdateBody.self)
+        let raw = body.status?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let allowed: [String: Catalog.Status] = [
+            "active": .active, "reserved": .reserved, "sold": .sold,
+        ]
+
+        guard let target = allowed[raw.lowercased()] else {
+            let response = Response(status: .unprocessableEntity)
+            try response.content.encode(
+                FieldErrorBody(
+                    message: "Check the highlighted fields.",
+                    fieldErrors: ["status": "Status must be active, reserved or sold."]
+                )
+            )
+            return response
+        }
+
+        let owned = try await changeListingStatus(
+            req,
+            catalog: catalog,
+            target: target
+        )
+
+        let response = Response(status: .ok)
+        try response.content.encode(owned)
+        return response
+    }
+
     // Replace photos for an owned listing.
     listings.grouped(
         SessionAuthenticator(),
@@ -402,6 +436,10 @@ func configureRoutes(
 
         return listing
     }
+}
+
+struct StatusUpdateBody: Content {
+    let status: String?
 }
 
 private func changeListingStatus(

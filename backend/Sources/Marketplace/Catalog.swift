@@ -301,6 +301,9 @@ struct Catalog: Sendable {
             record.priceCents = draft.priceCents
             record.category = draft.category
             record.condition = draft.condition
+            // Requirement 24: the edit form offers the pickup list, so an edit
+            // must be able to change it. Publishing still validates it.
+            record.pickupArea = draft.pickupArea
 
             let nextRevision = UUID().uuidString
             record.revision = nextRevision
@@ -323,10 +326,6 @@ struct Catalog: Sendable {
         ownerID: String,
         revision: String
     ) async throws -> OwnedListing {
-        guard target == .sold || target == .deleted else {
-            throw Abort(.badRequest)
-        }
-
         return try await database.transaction { db in
             try await ListingRecord.query(on: db)
                 .filter(\.$listingID == listingID)
@@ -365,16 +364,6 @@ struct Catalog: Sendable {
                 throw Abort(
                     .conflict,
                     reason: "This listing has changed. Reload your listings before trying again."
-                )
-            }
-
-            guard target == .deleted ||
-                record.status == Status.active.rawValue ||
-                record.status == Status.reserved.rawValue
-            else {
-                throw Abort(
-                    .conflict,
-                    reason: "This listing cannot be marked sold. Reload your listings."
                 )
             }
 

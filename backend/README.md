@@ -158,10 +158,48 @@ return `401`. Reload the owned detail before retrying a conflict. Concurrent
 saves with the same revision accept only one; revisions persist across restarts.
 
 Edits preserve the public ID, owner, seller display name, original posting date,
-feed order, pickup area, and photos. The app offers Edit on active items in My
+feed order, and photos; pickup area is editable and re-validated against the
+approved list. The app offers Edit on active items in My
 listings, Cancel without saving, and Reload listing to discard the local draft
 and retrieve current values. The additive revision migration preserves existing
 Sprint 1 records.
+
+## Offers
+
+Requirement 27/28. `POST /api/v1/listings/:id/offers` with `{ amountCents, note? }`
+creates a pending offer. The caller must be verified, must not own the listing,
+must not be blocked in either direction, and the listing must be `active` — a
+reserved or sold listing takes no new offers. The amount must be within
+$0.01–$100,000 and never above the asking price; the note is capped at 500
+characters. One pending offer per buyer per listing (`409` otherwise), and five
+offers per rolling ten minutes (`429` with the wait time in the message).
+
+`GET /api/v1/me/offers` returns `{ received, sent }` with the listing title, the
+other party's display name and ISO 8601 timestamps. Buyers withdraw with
+`POST /api/v1/offers/:id/withdraw`; sellers decline or accept with
+`POST /api/v1/offers/:id/decline` and `/accept`. Only the seller may decide, only
+the buyer may withdraw, and only while the offer is pending; anything else is
+`404` (not yours) or `409` (already decided).
+
+Accepting runs in one transaction: the offer is accepted with a decision
+timestamp, every other pending offer on that listing is declined, and the
+listing moves to `reserved` with a new revision. Messaging keeps working after
+the reservation, and declining leaves the listing active.
+
+## Pickup locations
+
+Requirement 24 limits pickup to public KU meeting points. The approved list is
+`PickupLocations.approved` in the backend and `pickupLocations` in
+`frontend/src/listingChoices.ts`; keep them identical:
+
+To be arranged, Watson Library, Anschutz Library, Kansas Union, Wescoe Beach,
+Daisy Hill, Budig Hall, Strong Hall, Stauffer-Flint Hall, Ambler Student
+Recreation Center.
+
+`pickupArea` is matched case-insensitively and stored as the canonical label.
+A blank or omitted value becomes `To be arranged`. Anything else is refused
+with `422` and `fieldErrors.pickupArea` on both publish and edit, so a home
+address or room number can never be published. Details show the stored label.
 
 ## Trust, safety and moderation
 
@@ -173,23 +211,20 @@ capped at 500 characters. Both failures come back as `422` with field errors.
 Reports are visible to moderators only; the seller never learns who reported.
 
 Requirement 21. Accounts carry an optional `role`; `"admin"` unlocks
-`GET /api/v1/admin/reports?status=open` and the moderator actions:
-`POST /api/v1/admin/reports/:id/dismiss`, `POST /api/v1/admin/reports/:id/remove-listing`,
-`POST /api/v1/admin/users/:id/suspend` (body `{ reason? }`) and
-`POST /api/v1/admin/users/:id/unsuspend`. Removing a listing sets it to
-`deleted`, which hides it from every buyer while keeping it in the owner's
-history. Every action writes a `moderation_audit` row with the moderator, the
-action, the target and the reason.
+`GET /api/v1/admin/reports?status=open` and the moderator actions
+`dismiss`, `remove-listing`, `suspend` and `unsuspend`. Removing a listing sets it
+to `deleted`, which hides it from every buyer while keeping the record and the
+audit. Moderators cannot suspend themselves, and every action writes a
+`moderation_audit` row inside the same transaction as the change.
 
 Requirement 22. A suspended account is rejected by the session check on every
 authenticated route (`403`), so suspension blocks listing, editing, offers and
-messaging at once; `unsuspend` restores access immediately. Moderators cannot
-suspend themselves.
+messaging at once; `unsuspend` restores access immediately.
 
 Requirement 34. `GET /api/v1/rules` is public and returns the Marketplace Rules
-(prohibited items, conduct, reporting, moderator powers), `lastUpdated`, a
-payment disclaimer and meeting-safety guidance. The app shows the disclaimer and
-safety line on listing details, next to Make Offer, and on the Rules screen.
+(prohibited items, conduct, reporting, moderator powers), `lastUpdated`, the
+payment disclaimer and meeting-safety guidance. The app shows the disclaimer on
+listing details and on the Rules screen.
 
 ## Photo upload
 
@@ -324,6 +359,21 @@ of unverified credentials. `node tests/auth-smoke.mjs` checks auth error paths.
 CI runs the Swift tests and both smoke scripts. Email delivery requires a
 separate provider check.
 
+
+## Status lifecycle
+
+`POST /api/v1/listings/:id/status` moves an owned listing between `active`,
+`reserved` and `sold`. The body is `{ "status": "reserved" }`; anything outside
+those three returns `422` with `fieldErrors.status`. It requires a verified
+bearer session and the current `revision` in `If-Match`, and returns the updated
+owned listing.
+
+Reserved listings behave like sold ones for buyers: they leave the public feed,
+search, filters and details, and come back when the seller sets them to
+`active`. Status changes are owner-only (`404` for other sellers), a missing
+revision returns `428`, and a stale one `409`. Existing conversations stay open
+across a change. Deletion remains `DELETE /api/v1/listings/:id` and deleted
+listings cannot be reopened.
 
 ## Mark sold and delete
 

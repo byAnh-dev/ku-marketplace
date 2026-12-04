@@ -32,7 +32,7 @@ import VaporTesting
         let response = try await app.testing().sendRequest(.POST, "api/v1/listings", beforeRequest: { req in
             req.headers.bearerAuthorization = .init(token: token)
             try req.content.encode(CreateListingBody(title: "Photo test desk", description: "Desk with ordered photos.",
-                                                    priceCents: 2500, category: "Furniture", condition: "Good", pickupArea: "Campus"))
+                                                    priceCents: 2500, category: "Furniture", condition: "Good", pickupArea: "Watson Library"))
         })
         try #require(response.status == .created)
         return try response.content.decode(Listing.self)

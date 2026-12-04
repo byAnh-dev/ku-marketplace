@@ -6,7 +6,8 @@ import { ApiError, createListing, CreateListingBody, Listing, myListings, OwnedL
 import { AddPhotos, PhotoPicker } from './PhotoPicker';
 import { EditListingForm } from './EditListingForm';
 import { OwnedListingCard } from './OwnedListingCard';
-import { listingConditions } from './listingChoices';
+import { OffersScreen } from './OffersScreen';
+import { listingConditions, pickupLocations } from './listingChoices';
 
 type Props = {
   token: string; onBack: () => void; onOpen: (listing: Listing) => void;
@@ -22,6 +23,7 @@ export function MyListings({ token, onBack, onOpen, onViewOwned, onSessionExpire
   const [editing, setEditing] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<Listing | null>(null);
+  const [offers, setOffers] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     setState({ phase: 'loading' });
@@ -39,6 +41,7 @@ export function MyListings({ token, onBack, onOpen, onViewOwned, onSessionExpire
     setSelected(null); setEditing(null); setCreating(false); setAttempt(n => n + 1);
   }
 
+  if (offers) return <OffersScreen token={token} onBack={() => setOffers(false)} onSessionExpired={onSessionExpired} />;
   if (editing) return <EditListing listingId={editing} token={token} onBack={backToList} onSaved={backToList} onSessionExpired={onSessionExpired} />;
   if (selected) return <AddPhotos listingId={selected.id} token={token} onBack={backToList}
     onSessionExpired={onSessionExpired} onDone={onOpen} />;
@@ -49,6 +52,7 @@ export function MyListings({ token, onBack, onOpen, onViewOwned, onSessionExpire
     <Button title="Back to marketplace" disabled={managing} onPress={onBack} />
     <Text style={s.heading}>My listings</Text>
     <Button title="Create listing" disabled={managing} onPress={() => setCreating(true)} />
+    <Button title="Offers" disabled={managing} onPress={() => setOffers(true)} />
     {!!notice && <Text accessibilityRole="status" style={s.body}>{notice}</Text>}
     {state.phase === 'loading' ? <ActivityIndicator accessibilityLabel="Loading my listings" /> :
       state.phase === 'error' ? <View style={s.card}>
@@ -111,7 +115,7 @@ function listingErrors(draft: CreateListingBody, price: string): Record<string, 
   checkText('title', 'Title', 120);
   checkText('description', 'Description', 2000);
   checkText('category', 'Category', 50);
-  checkText('pickupArea', 'Pickup area', 80);
+  if (!pickupLocations.includes(draft.pickupArea)) errors.pickupArea = 'Choose a pickup location.';
   if (!conditions.includes(draft.condition)) errors.condition = 'Choose a condition.';
   if (!price) errors.priceCents = 'Price is required.';
   else if (!/^\d+(\.\d{1,2})?$/.test(price)) errors.priceCents = 'Enter a price in dollars with up to two decimal places.';
@@ -130,7 +134,7 @@ function ListingForm({ token, onBack, onSaved, onSessionExpired, initial, onRelo
   const [price, setPrice] = useState(initial ? (initial.listing.priceCents / 100).toFixed(2) : '');
   const [category, setCategory] = useState(initial?.listing.category ?? '');
   const [condition, setCondition] = useState(initial?.listing.condition ?? 'Good');
-  const [pickupArea, setPickupArea] = useState(initial?.listing.pickupArea ?? '');
+  const [pickupArea, setPickupArea] = useState(initial?.listing.pickupArea ?? 'To be arranged');
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -169,7 +173,9 @@ function ListingForm({ token, onBack, onSaved, onSessionExpired, initial, onRelo
   }
 
   if (initial) return <EditListingForm title={title} description={description} price={price} category={category} condition={condition}
+    pickupArea={pickupArea}
     setTitle={setTitle} setDescription={setDescription} setPrice={setPrice} setCategory={setCategory} setCondition={setCondition}
+    setPickupArea={setPickupArea}
     busy={busy} needsReload={needsReload} error={error} fields={fields} onBack={onBack} onReload={onReload} onSave={publish} />;
 
   return <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="always">
@@ -182,7 +188,9 @@ function ListingForm({ token, onBack, onSaved, onSessionExpired, initial, onRelo
     <Text style={s.body}>Condition</Text>
     <View style={s.conditions}>{conditions.map(value =>
       <Button key={value} title={value === condition ? `${value} (selected)` : value} disabled={busy} onPress={() => setCondition(value)} />)}</View>
-    <TextInput style={s.input} editable={!busy} accessibilityLabel="Pickup area" placeholder="Pickup area, defaults to Campus" value={pickupArea} onChangeText={setPickupArea} maxLength={80} />
+    <Text style={s.body}>Pickup location</Text>
+    <View style={s.conditions}>{pickupLocations.map(value =>
+      <Button key={value} title={value === pickupArea ? `${value} (selected)` : value} disabled={busy} onPress={() => setPickupArea(value)} />)}</View>
     <PhotoPicker photos={photos} onChange={setPhotos} disabled={busy} onPickingChange={setPicking} />
     <Text style={s.body}>Photos are optional.</Text>
     {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}

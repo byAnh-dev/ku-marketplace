@@ -16,7 +16,7 @@ const user = {
 const listing = {
   id: 'desk-1', title: 'Study desk', description: 'A desk for studying.',
   priceCents: 2500, condition: 'Good', category: 'Furniture',
-  sellerDisplayName: 'Another Student', pickupArea: 'Campus', photoURLs: [],
+  sellerDisplayName: 'Another Student', pickupArea: 'Watson Library', photoURLs: [],
   postedAt: '2026-11-01T12:00:00.000Z',
 };
 
@@ -1030,6 +1030,92 @@ async function openDetails(t) {
   await act(async () => { card.props.onPress(); });
   return { h, ui };
 }
+
+test('a signed-in buyer sends an offer from listing details', async t => {
+  const { h, ui } = await openDetails(t);
+  await press(ui, `Make offer on ${listing.title}`);
+
+  await fill(ui, 'Offer amount in dollars', '99.00');
+  await press(ui, 'Send offer');
+  assert.equal(h.requests.filter(r => r.url.includes('/offers')).length, 0, 'an offer above asking must not be sent');
+  assert.ok(ui.container.queryAll(n => n.props?.accessibilityRole === 'alert').length > 0);
+
+  await fill(ui, 'Offer amount in dollars', '20.00');
+  await fill(ui, 'Offer note', 'Can pick up tomorrow');
+  const finish = h.defer(`/api/v1/listings/${listing.id}/offers`);
+  await press(ui, 'Send offer');
+
+  const request = h.requests.find(r => r.url.endsWith(`/listings/${listing.id}/offers`));
+  assert.equal(request.method, 'POST');
+  assert.deepEqual(JSON.parse(request.body), { amountCents: 2000, note: 'Can pick up tomorrow' });
+  assert.equal(request.headers.get('Authorization'), `Bearer ${token}`);
+
+  await act(async () => finish(201, { id: 'offer-1', listingID: listing.id, listingTitle: listing.title,
+    amountCents: 2000, note: 'Can pick up tomorrow', status: 'pending', createdAt: '2026-11-23T00:00:00Z',
+    decidedAt: null, counterparty: 'Another Student' }));
+  assert.ok(hasText(ui, 'Offer sent'));
+});
+
+test('a seller accepts a pending offer and the board reloads', async t => {
+  const h = harness(token);
+  h.reply('me', 200, user);
+  const ui = await mount(t, h.App);
+  const received = { id: 'offer-9', listingID: listing.id, listingTitle: listing.title, amountCents: 2100,
+    note: null, status: 'pending', createdAt: '2026-11-23T00:00:00Z', decidedAt: null, counterparty: 'Buyer B' };
+  h.reply('/api/v1/me/listings', 200, [{ status: 'active', listing, revision: 'initial' }]);
+  h.reply('/api/v1/me/offers', 200, { received: [received], sent: [] });
+
+  await press(ui, 'My listings');
+  await press(ui, 'Offers');
+  assert.ok(hasText(ui, '$21.00 from Buyer B'));
+
+  const finish = h.defer('/api/v1/offers/offer-9/accept');
+  await press(ui, 'Accept $21.00 for Study desk');
+  await press(ui, 'Confirm accept $21.00');
+  const request = h.requests.find(r => r.url.endsWith('/offers/offer-9/accept'));
+  assert.equal(request.method, 'POST');
+
+  h.reply('/api/v1/me/offers', 200, { received: [{ ...received, status: 'accepted', decidedAt: '2026-11-23T01:00:00Z' }], sent: [] });
+  await act(async () => finish(200, { offer: { ...received, status: 'accepted', decidedAt: '2026-11-23T01:00:00Z' },
+    listing, revision: 'rev-2' }));
+  assert.ok(hasText(ui, 'Accepted'));
+});
+
+test('pickup defaults to To be arranged and the chosen approved location is sent', async t => {
+  const { h, ui } = await startListing(t);
+  await fillListing(ui);
+  assert.ok(control(ui, 'To be arranged (selected)'), 'the default pickup must be selected');
+
+  await press(ui, 'Watson Library');
+  h.reply('/api/v1/listings', 201, { ...listing, pickupArea: 'Watson Library' });
+  await press(ui, 'Publish listing');
+
+  const [publish] = writes(h);
+  assert.equal(JSON.parse(publish.body).pickupArea, 'Watson Library');
+  assert.ok(hasText(ui, 'Pickup: Watson Library'));
+});
+
+test('reserve moves an active listing to reserved and can be undone', async t => {
+  const { h, ui } = await openManagedListings(t);
+  const finish = h.defer(`/api/v1/listings/${listing.id}/status`);
+
+  await press(ui, `Reserve ${listing.title}`);
+  const request = h.requests.find(r => r.url.endsWith(`/listings/${listing.id}/status`));
+  assert.equal(request.method, 'POST');
+  assert.equal(request.headers.get('If-Match'), 'initial');
+  assert.equal(JSON.parse(request.body).status, 'reserved');
+
+  await act(async () => finish(200, { status: 'reserved', listing, revision: 'rev-2' }));
+  assert.ok(hasText(ui, 'Reserved'), 'the card must show the new status');
+  assert.equal(ui.container.queryAll(n => n.props?.accessibilityLabel === `Mark sold ${listing.title}`).length, 1);
+
+  const undo = h.defer(`/api/v1/listings/${listing.id}/status`);
+  await press(ui, `Make ${listing.title} active`);
+  await act(async () => undo(200, { status: 'active', listing, revision: 'rev-3' }));
+  const moves = h.requests.filter(r => r.url.endsWith(`/listings/${listing.id}/status`));
+  assert.equal(JSON.parse(moves.at(-1).body).status, 'active');
+  assert.ok(hasText(ui, 'Active'));
+});
 
 test('the rules screen shows sections, the disclaimer and the last-updated date', async t => {
   const h = harness();
