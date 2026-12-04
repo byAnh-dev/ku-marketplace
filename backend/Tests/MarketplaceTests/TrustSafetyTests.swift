@@ -131,11 +131,14 @@ import VaporTesting
             #expect(try feed.content.decode([Listing].self).isEmpty, "a removed listing leaves the feed")
             #expect(try await app.testing().sendRequest(.GET, "api/v1/listings/\(listing.id)").status == .notFound)
 
-            // The owner still sees it, marked deleted.
+            // Deleted rows leave the owner's list too, but the record survives so
+            // the audit and the report still point at something real.
             let mine = try await app.testing().sendRequest(.GET, "api/v1/me/listings",
                                                           headers: ["Authorization": "Bearer \(seller.token)"])
-            let owned = try mine.content.decode([OwnedListing].self)
-            #expect(owned.map(\.status) == [.deleted])
+            #expect(try mine.content.decode([OwnedListing].self).isEmpty)
+            let record = try #require(try await ListingRecord.query(on: app.db)
+                .filter(\.$listingID == listing.id).first())
+            #expect(record.status == Catalog.Status.deleted.rawValue)
 
             let audit = try await AuditRecord.query(on: app.db).all()
             #expect(audit.map(\.action) == ["remove-listing"])
