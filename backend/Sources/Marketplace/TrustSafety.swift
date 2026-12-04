@@ -69,7 +69,6 @@ struct CreateReports: AsyncMigration {
             .field("status", .string, .required)
             .field("created_at", .datetime, .required)
             .field("resolved_at", .datetime)
-            .field("resolved_at", .datetime)
             .field("resolved_by", .uuid)
             // One report per reporter per listing. Declared here because SQLite
             // cannot add columns or constraints to an existing table.
@@ -97,11 +96,10 @@ struct CreateReports: AsyncMigration {
 /// nil role means student, nil suspension means active.
 struct AddAccountModeration: AsyncMigration {
     func prepare(on db: any Database) async throws {
-        try await db.schema(Account.schema)
-            .field("role", .string)
-            .field("suspended_at", .datetime)
-            .field("suspension_reason", .string)
-            .update()
+        // SQLite takes one ADD COLUMN per ALTER TABLE, so these stay separate.
+        try await db.schema(Account.schema).field("role", .string).update()
+        try await db.schema(Account.schema).field("suspended_at", .datetime).update()
+        try await db.schema(Account.schema).field("suspension_reason", .string).update()
     }
 
     func revert(on db: any Database) async throws {
