@@ -1019,3 +1019,51 @@ test('cards and details show the posting date and public status', async t => {
   assert.ok(hasText(ui, 'Status: Active'));
   assert.ok(hasText(ui, 'Posted'));
 });
+
+async function openDetails(t) {
+  const h = harness(token);
+  h.reply('me', 200, user);
+  const ui = await mount(t, h.App);
+  const card = ui.container.queryAll(node => node.type === 'Pressable')
+    .find(node => text(node).includes(listing.title));
+  assert.ok(card, 'listing card should be pressable');
+  await act(async () => { card.props.onPress(); });
+  return { h, ui };
+}
+
+test('the rules screen shows sections, the disclaimer and the last-updated date', async t => {
+  const h = harness();
+  h.reply('/api/v1/rules', 200, {
+    lastUpdated: '2026-11-22',
+    paymentDisclaimer: 'KU Marketplace does not handle payments.',
+    meetingSafety: ['Meet in a busy, public campus location during daylight.'],
+    sections: [{ title: 'Prohibited items', items: ['Weapons, ammunition, fireworks.'] }],
+  });
+  const ui = await mount(t, h.App);
+  await press(ui, 'Marketplace rules');
+  assert.ok(hasText(ui, 'Marketplace Rules'));
+  assert.ok(hasText(ui, 'Last updated 2026-11-22'));
+  assert.ok(hasText(ui, 'KU Marketplace does not handle payments.'));
+  assert.ok(hasText(ui, 'Prohibited items'));
+  assert.ok(hasText(ui, '• Weapons, ammunition, fireworks.'));
+});
+
+test('a signed-in buyer reports a listing with a required reason', async t => {
+  const { h, ui } = await openDetails(t);
+  await press(ui, `Report ${listing.title}`);
+
+  const finish = h.defer(`/api/v1/listings/${listing.id}/reports`);
+  await press(ui, 'Send report');
+  assert.equal(h.requests.filter(r => r.url.includes('/reports')).length, 0, 'a report without a reason must not be sent');
+  assert.ok(ui.container.queryAll(n => n.props?.accessibilityRole === 'alert').length > 0);
+
+  await press(ui, 'Scam or fraud');
+  await fill(ui, 'Report comment', 'Asked for a deposit before showing the item.');
+  await press(ui, 'Send report');
+
+  const request = h.requests.find(r => r.url.endsWith(`/listings/${listing.id}/reports`));
+  assert.equal(request.method, 'POST');
+  assert.deepEqual(JSON.parse(request.body), { reason: 'scam-or-fraud', comment: 'Asked for a deposit before showing the item.' });
+  await act(async () => finish(201, { status: 'received', id: 'report-1' }));
+  assert.ok(hasText(ui, 'A moderator will review this listing'));
+});
