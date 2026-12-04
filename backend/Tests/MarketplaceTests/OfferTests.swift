@@ -108,8 +108,10 @@ import VaporTesting
             let buyer = try await account(app, email: "buyer3@ku.edu")
             let listing = try await publish(app, token: seller.token)
 
-            let record = try #require(try await ListingRecord.query(on: app.db)
-                .filter(\.$listingID == listing.id).first())
+            let found = try await ListingRecord.query(on: app.db)
+                .filter(\.$listingID == listing.id)
+                .first()
+            let record = try #require(found)
             record.status = Catalog.Status.reserved.rawValue
             try await record.update(on: app.db)
 
