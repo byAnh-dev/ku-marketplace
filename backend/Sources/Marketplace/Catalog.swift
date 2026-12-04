@@ -301,6 +301,9 @@ struct Catalog: Sendable {
             record.priceCents = draft.priceCents
             record.category = draft.category
             record.condition = draft.condition
+            // Requirement 24: the edit form offers the pickup list, so an edit
+            // must be able to change it. Publishing still validates it.
+            record.pickupArea = draft.pickupArea
 
             let nextRevision = UUID().uuidString
             record.revision = nextRevision

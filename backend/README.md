@@ -158,7 +158,8 @@ return `401`. Reload the owned detail before retrying a conflict. Concurrent
 saves with the same revision accept only one; revisions persist across restarts.
 
 Edits preserve the public ID, owner, seller display name, original posting date,
-feed order, pickup area, and photos. The app offers Edit on active items in My
+feed order, and photos; pickup area is editable and re-validated against the
+approved list. The app offers Edit on active items in My
 listings, Cancel without saving, and Reload listing to discard the local draft
 and retrieve current values. The additive revision migration preserves existing
 Sprint 1 records.
