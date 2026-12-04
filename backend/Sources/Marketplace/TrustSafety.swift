@@ -69,15 +69,12 @@ struct CreateReports: AsyncMigration {
             .field("status", .string, .required)
             .field("created_at", .datetime, .required)
             .field("resolved_at", .datetime)
+            .field("resolved_at", .datetime)
             .field("resolved_by", .uuid)
-            .create()
-
-        // One report per reporter per listing, whatever its state.
-        try await db.schema(ReportRecord.schema)
-            .field("listing_id", .string)
-            .field("reporter_id", .uuid)
+            // One report per reporter per listing. Declared here because SQLite
+            // cannot add columns or constraints to an existing table.
             .unique(on: "listing_id", "reporter_id")
-            .update()
+            .create()
 
         try await db.schema(AuditRecord.schema)
             .id()
