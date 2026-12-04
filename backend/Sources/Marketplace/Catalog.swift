@@ -323,10 +323,6 @@ struct Catalog: Sendable {
         ownerID: String,
         revision: String
     ) async throws -> OwnedListing {
-        guard target == .sold || target == .deleted else {
-            throw Abort(.badRequest)
-        }
-
         return try await database.transaction { db in
             try await ListingRecord.query(on: db)
                 .filter(\.$listingID == listingID)
@@ -365,16 +361,6 @@ struct Catalog: Sendable {
                 throw Abort(
                     .conflict,
                     reason: "This listing has changed. Reload your listings before trying again."
-                )
-            }
-
-            guard target == .deleted ||
-                record.status == Status.active.rawValue ||
-                record.status == Status.reserved.rawValue
-            else {
-                throw Abort(
-                    .conflict,
-                    reason: "This listing cannot be marked sold. Reload your listings."
                 )
             }
 
