@@ -49,14 +49,10 @@ struct CreateOffers: AsyncMigration {
             .field("status", .string, .required)
             .field("created_at", .datetime, .required)
             .field("decided_at", .datetime)
-            .create()
-
-        try await db.schema(OfferRecord.schema)
-            .field("listing_id", .string)
-            .field("buyer_id", .uuid)
-            .field("status", .string)
+            // SQLite cannot add columns later, so the uniqueness rule lives in
+            // the CREATE TABLE statement.
             .unique(on: "listing_id", "buyer_id", "status")
-            .update()
+            .create()
     }
 
     func revert(on db: any Database) async throws {
