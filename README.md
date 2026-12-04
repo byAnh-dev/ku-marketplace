@@ -2,6 +2,12 @@
 
 An iOS-first marketplace for University of Kansas students. This Team 19 starter has a Swift/Vapor HTTP API in `backend/` and an Expo/React Native TypeScript app in `frontend/`. Public browsing runs without credentials or cloud services. The catalog starts with two active sample items and one sold item.
 
+## Sprint 3 · Requirement 25 · Save favorite listings
+
+**3 story points · Priority 24.** Sign in and choose **Save** on another seller’s listing card or detail screen. Open **Saved listings** from your dashboard to return to the item. Sold, reserved and deleted items stay in this list with their status. Choose **Unsave** to remove an item.
+
+Favorites belong to the signed-in account and persist across devices. To verify, save an item, sign out and sign back in. The item should appear once in **Saved listings**. Unsaving it should remove it and restore the **Save** action on its active listing card.
+
 ## Sprint 3 · Requirement 17 · Mobile-responsive layout
 
 **8 story points · Priority 22.** As a student, I want to browse and manage marketplace items from my phone. This browser requirement depends on Requirement 16 and the Sprint 1 and Sprint 2 screens.
