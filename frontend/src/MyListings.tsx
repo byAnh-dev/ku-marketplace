@@ -6,6 +6,7 @@ import { ApiError, createListing, CreateListingBody, Listing, myListings, OwnedL
 import { AddPhotos, PhotoPicker } from './PhotoPicker';
 import { EditListingForm } from './EditListingForm';
 import { OwnedListingCard } from './OwnedListingCard';
+import { OffersScreen } from './OffersScreen';
 import { listingConditions } from './listingChoices';
 
 type Props = {
@@ -22,6 +23,7 @@ export function MyListings({ token, onBack, onOpen, onViewOwned, onSessionExpire
   const [editing, setEditing] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<Listing | null>(null);
+  const [offers, setOffers] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
     setState({ phase: 'loading' });
@@ -39,6 +41,7 @@ export function MyListings({ token, onBack, onOpen, onViewOwned, onSessionExpire
     setSelected(null); setEditing(null); setCreating(false); setAttempt(n => n + 1);
   }
 
+  if (offers) return <OffersScreen token={token} onBack={() => setOffers(false)} onSessionExpired={onSessionExpired} />;
   if (editing) return <EditListing listingId={editing} token={token} onBack={backToList} onSaved={backToList} onSessionExpired={onSessionExpired} />;
   if (selected) return <AddPhotos listingId={selected.id} token={token} onBack={backToList}
     onSessionExpired={onSessionExpired} onDone={onOpen} />;
@@ -49,6 +52,7 @@ export function MyListings({ token, onBack, onOpen, onViewOwned, onSessionExpire
     <Button title="Back to marketplace" disabled={managing} onPress={onBack} />
     <Text style={s.heading}>My listings</Text>
     <Button title="Create listing" disabled={managing} onPress={() => setCreating(true)} />
+    <Button title="Offers" disabled={managing} onPress={() => setOffers(true)} />
     {!!notice && <Text accessibilityRole="status" style={s.body}>{notice}</Text>}
     {state.phase === 'loading' ? <ActivityIndicator accessibilityLabel="Loading my listings" /> :
       state.phase === 'error' ? <View style={s.card}>

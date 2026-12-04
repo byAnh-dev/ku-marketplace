@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from './src/Button';
 import { StatusBar } from 'expo-status-bar';
-import { ApiError, detail, Listing, ListingFilters, ListingSort, ownedListing, photoURL, search } from './src/api';
+import { ApiError, detail, Listing, ListingFilters, ListingSort, makeOffer, ownedListing, OfferView, photoURL, search } from './src/api';
 import { listingCategories, listingConditions } from './src/listingChoices';
 import { postedLabel } from './src/dates';
 import { AuthScreen } from './src/AuthScreen';
@@ -44,6 +44,50 @@ function Photo({ uri }: { uri?: string }) {
   }
   return uri ? <Image resizeMode="contain" accessibilityLabel="Listing photo" source={{ uri: photoURL(uri) }} style={s.photo} /> :
     <View style={[s.photo, s.placeholder]}><Text style={s.label}>No photo</Text></View>;
+}
+
+// Requirement 27: a buyer offers an amount on an active listing. Validation runs
+// before the request so a typo never becomes a server round trip.
+function MakeOffer({ listing, token, onSessionExpired }: { listing: Listing; token: string; onSessionExpired: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [amount, setAmount] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [sent, setSent] = useState<OfferView | null>(null);
+
+  if (sent) return <Text style={s.body}>Offer sent: {money(sent.amountCents)} is pending with the seller.</Text>;
+
+  async function submit() {
+    if (busy) return;
+    const trimmed = amount.trim();
+    if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) { setError('Enter an amount in dollars, like 12.50.'); return; }
+    const cents = Math.round(Number(trimmed) * 100);
+    if (cents < 1) { setError('Offer must be at least $0.01.'); return; }
+    if (cents > listing.priceCents) { setError('Offer cannot be above the asking price.'); return; }
+    setBusy(true); setError('');
+    try {
+      setSent(await makeOffer(listing.id, cents, note, token));
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401) { onSessionExpired(); return; }
+      setError(failure instanceof Error ? failure.message : 'Could not send the offer.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) return <Button title={`Make offer on ${listing.title}`} onPress={() => setOpen(true)} />;
+
+  return <>
+    <Text style={s.label}>Your offer</Text>
+    <TextInput style={s.input} accessibilityLabel="Offer amount in dollars" placeholder="Amount in dollars, e.g. 12.50"
+      value={amount} onChangeText={setAmount} keyboardType="decimal-pad" editable={!busy} />
+    <TextInput style={s.input} accessibilityLabel="Offer note" placeholder="Note to the seller (optional)"
+      value={note} onChangeText={setNote} maxLength={500} multiline editable={!busy} />
+    {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
+    <Button title="Send offer" disabled={busy} onPress={() => { void submit(); }} />
+    <Button title="Cancel offer" disabled={busy} onPress={() => { setOpen(false); setError(''); }} />
+  </>;
 }
 
 function Details({ id, back, ownerToken, contact, token, onExpired }: { id: string; back: () => void; ownerToken?: string;
@@ -90,6 +134,7 @@ function Details({ id, back, ownerToken, contact, token, onExpired }: { id: stri
       {!!postedLabel(state.value.listing.postedAt) && <Text style={s.label}>{postedLabel(state.value.listing.postedAt)}</Text>}
       {!ownerToken && <Text style={s.body}>Status: Active</Text>}
       {!ownerToken && <Button title={token ? 'Message seller' : 'Log in to message seller'} disabled={checking} onPress={() => messageSeller(state.value.listing)} />}
+      {!ownerToken && token && <MakeOffer listing={state.value.listing} token={token} onSessionExpired={onExpired} />}
       {!!contactError && <Text accessibilityRole="alert">{contactError}</Text>}
       <Text style={s.body}>Pickup: {state.value.listing.pickupArea}</Text>
       <Text style={s.label}>Buyers and sellers arrange pickup and payment themselves.</Text>
