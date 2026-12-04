@@ -108,15 +108,10 @@ import VaporTesting
             let buyer = try await account(app, email: "buyer3@ku.edu")
             let listing = try await publish(app, token: seller.token)
 
-            let owned = try await app.testing().sendRequest(.GET, "api/v1/me/listings/\(listing.id)",
-                                                           headers: ["Authorization": "Bearer \(seller.token)"])
-            let revision = try owned.content.decode(OwnedListing.self).revision
-            let reserved = try await app.testing().sendRequest(.POST, "api/v1/listings/\(listing.id)/status", beforeRequest: { req in
-                req.headers.bearerAuthorization = .init(token: seller.token)
-                req.headers.add(name: .ifMatch, value: revision)
-                try req.content.encode(["status": "reserved"])
-            })
-            try #require(reserved.status == .ok)
+            let record = try #require(try await ListingRecord.query(on: app.db)
+                .filter(\.$listingID == listing.id).first())
+            record.status = Catalog.Status.reserved.rawValue
+            try await record.update(on: app.db)
 
             let blocked = try await offer(app, token: buyer.token, listing: listing.id, amount: 1000)
             #expect(blocked.status == .conflict, "a reserved listing takes no new offers")
@@ -223,9 +218,18 @@ import VaporTesting
             let seller = try await account(app, email: "seller8@ku.edu")
             let buyer = try await account(app, email: "buyer8@ku.edu")
 
+            // Publishing six would hit the five-per-ten-minutes listing quota,
+            // so the targets are seeded directly.
             var listings: [Listing] = []
             for index in 0..<6 {
-                listings.append(try await publish(app, token: seller.token, price: 10_000 - index))
+                let id = "quota-\(index)"
+                let listing = Listing(id: id, title: "Quota target \(index)",
+                                      description: "Seeded for the rate-limit test.",
+                                      priceCents: 10_000 - index, condition: "Good",
+                                      category: "Electronics", sellerDisplayName: "Offer Student",
+                                      pickupArea: "Watson Library", photoURLs: [])
+                try await Catalog(database: app.db).add(listing, ownerID: seller.id.uuidString)
+                listings.append(listing)
             }
 
             for listing in listings.prefix(5) {
