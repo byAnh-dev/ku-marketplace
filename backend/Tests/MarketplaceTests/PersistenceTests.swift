@@ -294,7 +294,7 @@ import VaporTesting
                     req.headers.bearerAuthorization = .init(token: token)
                     req.headers.add(name: .ifMatch, value: "initial")
                     try req.content.encode(CreateListingBody(title: "Edited after upgrade", description: "Still persistent", priceCents: 3250,
-                        category: "Furniture", condition: "Good", pickupArea: nil))
+                        category: "Furniture", condition: "Good", pickupArea: "Watson Library"))
                 })
                 #expect(edited.status == expected)
                 if expected == .ok { savedRevision = try edited.content.decode(OwnedListing.self).revision }
