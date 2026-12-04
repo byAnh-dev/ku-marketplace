@@ -16,7 +16,7 @@ const user = {
 const listing = {
   id: 'desk-1', title: 'Study desk', description: 'A desk for studying.',
   priceCents: 2500, condition: 'Good', category: 'Furniture',
-  sellerDisplayName: 'Another Student', pickupArea: 'Campus', photoURLs: [],
+  sellerDisplayName: 'Another Student', pickupArea: 'Watson Library', photoURLs: [],
   postedAt: '2026-11-01T12:00:00.000Z',
 };
 
@@ -1019,3 +1019,40 @@ test('cards and details show the posting date and public status', async t => {
   assert.ok(hasText(ui, 'Status: Active'));
   assert.ok(hasText(ui, 'Posted'));
 });
+
+test('pickup defaults to To be arranged and the chosen approved location is sent', async t => {
+  const { h, ui } = await startListing(t);
+  await fillListing(ui);
+  assert.ok(control(ui, 'To be arranged (selected)'), 'the default pickup must be selected');
+
+  await press(ui, 'Watson Library');
+  h.reply('/api/v1/listings', 201, { ...listing, pickupArea: 'Watson Library' });
+  await press(ui, 'Publish listing');
+
+  const [publish] = writes(h);
+  assert.equal(JSON.parse(publish.body).pickupArea, 'Watson Library');
+  assert.ok(hasText(ui, 'Pickup: Watson Library'));
+});
+
+test('reserve moves an active listing to reserved and can be undone', async t => {
+  const { h, ui } = await openManagedListings(t);
+  const finish = h.defer(`/api/v1/listings/${listing.id}/status`);
+
+  await press(ui, `Reserve ${listing.title}`);
+  const request = h.requests.find(r => r.url.endsWith(`/listings/${listing.id}/status`));
+  assert.equal(request.method, 'POST');
+  assert.equal(request.headers.get('If-Match'), 'initial');
+  assert.equal(JSON.parse(request.body).status, 'reserved');
+
+  await act(async () => finish(200, { status: 'reserved', listing, revision: 'rev-2' }));
+  assert.ok(hasText(ui, 'Reserved'), 'the card must show the new status');
+  assert.equal(ui.container.queryAll(n => n.props?.accessibilityLabel === `Mark sold ${listing.title}`).length, 1);
+
+  const undo = h.defer(`/api/v1/listings/${listing.id}/status`);
+  await press(ui, `Make ${listing.title} active`);
+  await act(async () => undo(200, { status: 'active', listing, revision: 'rev-3' }));
+  const moves = h.requests.filter(r => r.url.endsWith(`/listings/${listing.id}/status`));
+  assert.equal(JSON.parse(moves.at(-1).body).status, 'active');
+  assert.ok(hasText(ui, 'Active'));
+});
+

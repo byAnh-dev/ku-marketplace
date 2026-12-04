@@ -1,13 +1,14 @@
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_500Medium, PlusJakartaSans_600SemiBold, PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans';
-import { listingCategories as categories, listingConditions as conditions } from './listingChoices';
+import { listingCategories as categories, listingConditions as conditions, pickupLocations } from './listingChoices';
 
 // Adapted from Figma 1:816, 1:878–1:953 and 1:1045–1:1057.
 // This is presentation only; MyListings owns validation, requests and revisions.
 type Props = {
-  title: string; description: string; price: string; category: string; condition: string;
+  title: string; description: string; price: string; category: string; condition: string; pickupArea: string;
   setTitle: (value: string) => void; setDescription: (value: string) => void;
   setPrice: (value: string) => void; setCategory: (value: string) => void; setCondition: (value: string) => void;
+  setPickupArea: (value: string) => void;
   busy: boolean; needsReload: boolean; error: string; fields: Record<string, string>;
   onBack: () => void; onReload?: () => void; onSave: () => void;
 };
@@ -69,6 +70,19 @@ export function EditListingForm(p: Props) {
             </Pressable>)}
           </View>
           {fieldError('condition')}
+        </View>
+
+        <View style={s.field}>
+          <Text style={[s.label, bold]}>Pickup Location</Text>
+          <View style={s.segments}>
+            {pickupLocations.map(value => <Pressable key={value} accessibilityRole="button"
+              accessibilityLabel={value === p.pickupArea ? `${value} (selected)` : value}
+              accessibilityState={{ selected: value === p.pickupArea, disabled: p.busy }} disabled={p.busy}
+              onPress={() => p.setPickupArea(value)} style={({ pressed }) => [s.segment, value === p.pickupArea && s.selectedSegment, pressed && s.pressed]}>
+              <Text style={[s.segmentText, medium, value === p.pickupArea && s.selectedText]}>{value}</Text>
+            </Pressable>)}
+          </View>
+          {fieldError('pickupArea')}
         </View>
 
         <View style={s.field}>
