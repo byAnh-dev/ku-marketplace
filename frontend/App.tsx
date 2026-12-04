@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from './src/Button';
 import { StatusBar } from 'expo-status-bar';
-import { ApiError, detail, Listing, ListingFilters, ListingSort, ownedListing, photoURL, search } from './src/api';
+import { ApiError, detail, Listing, ListingFilters, ListingSort, ownedListing, photoURL, reportListing, ReportReason, reportReasons, search } from './src/api';
 import { listingCategories, listingConditions } from './src/listingChoices';
 import { postedLabel } from './src/dates';
 import { AuthScreen } from './src/AuthScreen';
 import { linkGoogleAccount, logout, restoreSession, Session } from './src/auth';
 import { chooseGoogleAccount, googleButton } from './src/google';
 import { MyListings } from './src/MyListings';
+import { RulesScreen } from './src/RulesScreen';
 import { InboxScreen, ThreadScreen, useMessageRefresh, type MessageScreen } from './src/MessageScreens';
 import { inbox, type Conversation } from './src/messaging';
 
@@ -44,6 +45,57 @@ function Photo({ uri }: { uri?: string }) {
   }
   return uri ? <Image resizeMode="contain" accessibilityLabel="Listing photo" source={{ uri: photoURL(uri) }} style={s.photo} /> :
     <View style={[s.photo, s.placeholder]}><Text style={s.label}>No photo</Text></View>;
+}
+
+
+// Requirement 20: reporting is one tap from the listing, with a required reason
+// and an optional private note. The seller is never told who reported.
+function ReportListing({ listing, token, onSessionExpired }: { listing: Listing; token: string; onSessionExpired: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState<ReportReason | null>(null);
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState(false);
+
+  if (done) return <Text style={s.body}>Thanks. A moderator will review this listing.</Text>;
+  if (!open) return <Button title={`Report ${listing.title}`} onPress={() => setOpen(true)} />;
+
+  async function submit() {
+    if (busy) return;
+    if (!reason) { setError('Choose a reason.'); return; }
+    setBusy(true); setError('');
+    try {
+      await reportListing(listing.id, reason, comment, token);
+      setDone(true);
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 401) { onSessionExpired(); return; }
+      setError(failure instanceof Error ? failure.message : 'Could not send the report.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const labels: Record<ReportReason, string> = {
+    'prohibited-item': 'Prohibited item', 'scam-or-fraud': 'Scam or fraud',
+    harassment: 'Harassment', spam: 'Spam', other: 'Something else',
+  };
+
+  return <>
+    <Text style={s.label}>Why are you reporting this?</Text>
+    <View style={s.chips}>{reportReasons.map(value =>
+      <Pressable key={value} accessibilityRole="button" accessibilityLabel={labels[value]}
+        accessibilityState={{ selected: reason === value }} disabled={busy}
+        onPress={() => setReason(value)}
+        style={[s.chip, reason === value && s.activeChip]}>
+        <Text style={[s.chipText, reason === value && s.activeChipText]}>{labels[value]}</Text>
+      </Pressable>)}</View>
+    <TextInput style={s.input} accessibilityLabel="Report comment" placeholder="Anything else moderators should know (optional)"
+      value={comment} onChangeText={setComment} maxLength={500} multiline editable={!busy} />
+    {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
+    <Button title="Send report" disabled={busy} onPress={() => { void submit(); }} />
+    <Button title="Cancel report" disabled={busy} onPress={() => { setOpen(false); setError(''); }} />
+  </>;
 }
 
 function Details({ id, back, ownerToken, contact, token, onExpired }: { id: string; back: () => void; ownerToken?: string;
@@ -90,8 +142,10 @@ function Details({ id, back, ownerToken, contact, token, onExpired }: { id: stri
       {!!postedLabel(state.value.listing.postedAt) && <Text style={s.label}>{postedLabel(state.value.listing.postedAt)}</Text>}
       {!ownerToken && <Text style={s.body}>Status: Active</Text>}
       {!ownerToken && <Button title={token ? 'Message seller' : 'Log in to message seller'} disabled={checking} onPress={() => messageSeller(state.value.listing)} />}
+      {!ownerToken && token && <ReportListing listing={state.value.listing} token={token} onSessionExpired={onExpired} />}
       {!!contactError && <Text accessibilityRole="alert">{contactError}</Text>}
       <Text style={s.body}>Pickup: {state.value.listing.pickupArea}</Text>
+      {!ownerToken && <Text style={s.label}>Meet in a public campus spot and pay in person. KU Marketplace never handles payments.</Text>}
       <Text style={s.label}>Buyers and sellers arrange pickup and payment themselves.</Text>
     </>}
   </ScrollView>;
@@ -124,10 +178,10 @@ const sortChoices: { value: ListingSort; label: string }[] = [
   { value: 'price_desc', label: 'Highest price' },
 ];
 
-function Market({ query, setQuery, filters, setFilters, sort, setSort, open, account }: {
+function Market({ query, setQuery, filters, setFilters, sort, setSort, open, account, openRules }: {
   query: string; setQuery: (q: string) => void; filters: ListingFilters; setFilters: (value: ListingFilters) => void;
   sort: ListingSort; setSort: (value: ListingSort) => void;
-  open: (id: string) => void; account: React.ReactNode }) {
+  open: (id: string) => void; account: React.ReactNode; openRules: () => void }) {
   const [page, setPage] = useState(1);
   const [panelOpen, setPanelOpen] = useState(false);
   const [draft, setDraft] = useState<FilterDraft>(() => draftOf(filters));
@@ -175,6 +229,7 @@ function Market({ query, setQuery, filters, setFilters, sort, setSort, open, acc
       </Pressable>)}</View>}
     <View style={s.filterRow}>
       <Button title="Filters" onPress={() => setPanelOpen(open => !open)} />
+      <Button title="Marketplace rules" onPress={openRules} />
       {applied > 0 && <Text style={s.label}>{applied} applied</Text>}
       {applied > 0 && <Button title="Clear filters" onPress={clearFilters} />}
     </View>
@@ -231,6 +286,7 @@ export default function App() {
   const [dashboardOpen, setDashboardOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [myListingsOpen, setMyListingsOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [messageScreen, setMessageScreen] = useState<MessageScreen | null>(null);
   const [restoring, setRestoring] = useState(true);
@@ -299,6 +355,7 @@ export default function App() {
         back={sent => setMessageScreen(sent || messageScreen.kind === 'thread' ? { kind: 'inbox' } : null)} /> :
       id ? <Details id={id} back={() => setId(null)} ownerToken={myListingsOpen ? session?.token : undefined} token={session?.token} onExpired={sessionExpired}
         contact={(listing, existing) => session ? setMessageScreen(existing ? { kind: 'thread', conversation: existing } : { kind: 'new', listing }) : setAuthOpen(true)} /> :
+      rulesOpen ? <RulesScreen onBack={() => setRulesOpen(false)} /> :
       myListingsOpen && session ? <MyListings token={session.token} onBack={() => setMyListingsOpen(false)} onViewOwned={setId}
         onOpen={listing => { setMyListingsOpen(false); setId(listing.id); }} onSessionExpired={sessionExpired} /> :
       session && dashboardOpen ? <ScrollView contentContainerStyle={s.page}>
@@ -307,6 +364,7 @@ export default function App() {
         {account}
       </ScrollView> :
       <Market query={query} setQuery={setQuery} filters={filters} setFilters={setFilters} sort={sort} setSort={setSort} open={setId}
+        openRules={() => setRulesOpen(true)}
         account={Platform.OS === 'web' && session ? <Button title={poll.counts?.total ? `Dashboard (${poll.counts.total} unread)` : 'Dashboard'} onPress={() => setDashboardOpen(true)} /> : account} />}
   </SafeAreaView>;
 }

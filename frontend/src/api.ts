@@ -107,6 +107,23 @@ export async function authenticatedRequest<T>(path: string, token: string, body?
   }
 }
 
+export type RulesSection = { title: string; items: string[] };
+export type RulesPage = {
+  lastUpdated: string; paymentDisclaimer: string; meetingSafety: string[]; sections: RulesSection[];
+};
+export const reportReasons = ['prohibited-item', 'scam-or-fraud', 'harassment', 'spam', 'other'] as const;
+export type ReportReason = typeof reportReasons[number];
+
+export async function rules(signal: AbortSignal): Promise<RulesPage> {
+  const response = await fetch(`${apiBase}/api/v1/rules`, { signal });
+  if (!response.ok) throw new ApiError(response.status, 'The rules could not load.');
+  return response.json();
+}
+
+export const reportListing = (listingID: string, reason: ReportReason, comment: string, token: string) =>
+  authenticatedRequest<{ status: string; id: string }>(`listings/${encodeURIComponent(listingID)}/reports`, token,
+    JSON.stringify({ reason, comment: comment.trim() ? comment.trim() : null }));
+
 export const myListings = (token: string, signal: AbortSignal) => authenticatedRequest<OwnedListing[]>('me/listings', token, undefined, signal);
 export const ownedListing = (id: string, token: string, signal: AbortSignal) =>
   authenticatedRequest<OwnedListing>(`me/listings/${encodeURIComponent(id)}`, token, undefined, signal);
