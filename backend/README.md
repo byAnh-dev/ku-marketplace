@@ -171,7 +171,7 @@ must not be blocked in either direction, and the listing must be `active` — a
 reserved or sold listing takes no new offers. The amount must be within
 $0.01–$100,000 and never above the asking price; the note is capped at 500
 characters. One pending offer per buyer per listing (`409` otherwise), and five
-offers per rolling ten minutes (`429` with `Retry-After`).
+offers per rolling ten minutes (`429` with the wait time in the message).
 
 `GET /api/v1/me/offers` returns `{ received, sent }` with the listing title, the
 other party's display name and ISO 8601 timestamps. Buyers withdraw with

@@ -67,37 +67,44 @@ func registerOfferRoutes(_ app: Application) {
             return response
         }
 
-        let pending = try await OfferRecord.query(on: req.db)
-            .filter(\.$listingID == listingID)
-            .filter(\.$buyerID == buyerID)
-            .filter(\.$status == OfferStatus.pending.rawValue)
-            .first()
-        guard pending == nil else {
-            throw Abort(.conflict, reason: "You already have a pending offer on this listing.")
-        }
+        // Dedupe, quota and insert run as one unit: a request racing an accept
+        // must not leave a pending offer on a listing that just got reserved.
+        let offer = try await req.db.transaction { db -> OfferRecord in
+            guard let listing = try await ListingRecord.query(on: db)
+                .filter(\.$listingID == listingID).first(),
+                  listing.status == Catalog.Status.active.rawValue
+            else {
+                throw Abort(.conflict, reason: "This listing is not accepting offers.")
+            }
 
-        // Five offers per rolling ten minutes, counted per buyer.
-        let cutoff = Date().addingTimeInterval(-OfferRules.window)
-        let recent = try await OfferRecord.query(on: req.db)
-            .filter(\.$buyerID == buyerID)
-            .filter(\.$createdAt > cutoff)
-            .all()
-        if recent.count >= OfferRules.perWindow,
-           let oldest = recent.sorted(by: { $0.createdAt < $1.createdAt }).first {
-            let seconds = max(1, Int(ceil(oldest.createdAt
-                .addingTimeInterval(OfferRules.window)
-                .timeIntervalSinceNow)))
-            let response = Response(status: .tooManyRequests)
-            response.headers.replaceOrAdd(name: .retryAfter, value: String(seconds))
-            response.headers.contentType = .json
-            try response.content.encode(["reason":
-                "Maximum five offers per ten minutes. Try again in \(seconds) seconds."])
-            return response
-        }
+            let pending = try await OfferRecord.query(on: db)
+                .filter(\.$listingID == listingID)
+                .filter(\.$buyerID == buyerID)
+                .filter(\.$status == OfferStatus.pending.rawValue)
+                .first()
+            guard pending == nil else {
+                throw Abort(.conflict, reason: "You already have a pending offer on this listing.")
+            }
 
-        let offer = OfferRecord(listingID: listingID, buyerID: buyerID, sellerID: sellerID,
-                                amountCents: draft.amount, note: draft.note)
-        try await offer.create(on: req.db)
+            let cutoff = Date().addingTimeInterval(-OfferRules.window)
+            let recent = try await OfferRecord.query(on: db)
+                .filter(\.$buyerID == buyerID)
+                .filter(\.$createdAt > cutoff)
+                .all()
+            if recent.count >= OfferRules.perWindow,
+               let oldest = recent.min(by: { $0.createdAt < $1.createdAt }) {
+                let seconds = max(1, Int(ceil(oldest.createdAt
+                    .addingTimeInterval(OfferRules.window)
+                    .timeIntervalSinceNow)))
+                throw Abort(.tooManyRequests, reason:
+                    "Maximum five offers per ten minutes. Try again in \(seconds) seconds.")
+            }
+
+            let created = OfferRecord(listingID: listingID, buyerID: buyerID, sellerID: sellerID,
+                                      amountCents: draft.amount, note: draft.note)
+            try await created.create(on: db)
+            return created
+        }
 
         let sellerName = try await Account.find(sellerID, on: req.db)?.displayName ?? "Seller"
         let response = Response(status: .created)
@@ -141,22 +148,30 @@ func registerOfferRoutes(_ app: Application) {
         else { throw Abort(.notFound, reason: "This offer is unavailable.") }
 
         guard offer.buyerID == me else { throw Abort(.notFound, reason: "This offer is unavailable.") }
-        guard offer.status == OfferStatus.pending.rawValue else {
-            throw Abort(.conflict, reason: "This offer can no longer be withdrawn.")
+
+        // Re-read inside the transaction: an accept that lands between the read
+        // above and this write must win, not be overwritten with "withdrawn".
+        let withdrawn = try await req.db.transaction { db -> OfferRecord in
+            guard let current = try await OfferRecord.find(offerID, on: db) else {
+                throw Abort(.notFound, reason: "This offer is unavailable.")
+            }
+            guard current.status == OfferStatus.pending.rawValue else {
+                throw Abort(.conflict, reason: "This offer can no longer be withdrawn.")
+            }
+            current.status = OfferStatus.withdrawn.rawValue
+            current.decidedAt = Date()
+            try await current.update(on: db)
+            return current
         }
 
-        offer.status = OfferStatus.withdrawn.rawValue
-        offer.decidedAt = Date()
-        try await offer.update(on: req.db)
-
-        let seller = try await Account.find(offer.sellerID, on: req.db)?.displayName ?? "Seller"
+        let seller = try await Account.find(withdrawn.sellerID, on: req.db)?.displayName ?? "Seller"
         let title = try await ListingRecord.query(on: req.db)
-            .filter(\.$listingID == offer.listingID).first()?.title ?? "Removed listing"
-        return try OfferView(offer: offer, listingTitle: title, counterparty: seller)
+            .filter(\.$listingID == withdrawn.listingID).first()?.title ?? "Removed listing"
+        return try OfferView(offer: withdrawn, listingTitle: title, counterparty: seller)
     }
 
     signedInOffers.post(":id", "decline") { req async throws -> OfferView in
-        let offer = try await decideOffer(req, accept: false)
+        let offer = try await decline(req)
         let buyer = try await Account.find(offer.buyerID, on: req.db)?.displayName ?? "Student"
         let title = try await ListingRecord.query(on: req.db)
             .filter(\.$listingID == offer.listingID).first()?.title ?? "Removed listing"
@@ -182,6 +197,9 @@ func registerOfferRoutes(_ app: Application) {
         }
 
         // Accept, decline the competition and reserve the listing as one unit.
+        // ponytail: SQLite serialises writers, so the re-check below is enough
+        // here; on a row-level-locking database this needs SELECT ... FOR UPDATE
+        // or a conditional UPDATE with an affected-rows check.
         let result = try await req.db.transaction { db -> (OfferRecord, ListingRecord) in
             guard let offer = try await OfferRecord.find(offerID, on: db) else {
                 throw Abort(.notFound, reason: "This offer is unavailable.")
@@ -227,8 +245,8 @@ func registerOfferRoutes(_ app: Application) {
     }
 }
 
-/// Shared seller decision: owner-only, pending-only, listing must still be active.
-private func decideOffer(_ req: Request, accept: Bool) async throws -> OfferRecord {
+/// Seller declines; accepting has its own transaction because it touches more.
+private func decline(_ req: Request) async throws -> OfferRecord {
     let user = try req.auth.require(AuthenticatedUser.self)
     guard let me = UUID(uuidString: user.id), let offerID = req.parameters.get("id", as: UUID.self),
           let offer = try await OfferRecord.find(offerID, on: req.db)
@@ -239,7 +257,7 @@ private func decideOffer(_ req: Request, accept: Bool) async throws -> OfferReco
         throw Abort(.conflict, reason: "This offer is no longer pending.")
     }
 
-    offer.status = (accept ? OfferStatus.accepted : OfferStatus.declined).rawValue
+    offer.status = OfferStatus.declined.rawValue
     offer.decidedAt = Date()
     try await offer.update(on: req.db)
     return offer
