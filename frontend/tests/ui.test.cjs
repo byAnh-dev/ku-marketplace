@@ -1019,3 +1019,64 @@ test('cards and details show the posting date and public status', async t => {
   assert.ok(hasText(ui, 'Status: Active'));
   assert.ok(hasText(ui, 'Posted'));
 });
+
+async function openDetails(t) {
+  const h = harness(token);
+  h.reply('me', 200, user);
+  const ui = await mount(t, h.App);
+  const card = ui.container.queryAll(node => node.type === 'Pressable')
+    .find(node => text(node).includes(listing.title));
+  assert.ok(card, 'listing card should be pressable');
+  await act(async () => { card.props.onPress(); });
+  return { h, ui };
+}
+
+test('a signed-in buyer sends an offer from listing details', async t => {
+  const { h, ui } = await openDetails(t);
+  await press(ui, `Make offer on ${listing.title}`);
+
+  await fill(ui, 'Offer amount in dollars', '99.00');
+  await press(ui, 'Send offer');
+  assert.equal(h.requests.filter(r => r.url.includes('/offers')).length, 0, 'an offer above asking must not be sent');
+  assert.ok(ui.container.queryAll(n => n.props?.accessibilityRole === 'alert').length > 0);
+
+  await fill(ui, 'Offer amount in dollars', '20.00');
+  await fill(ui, 'Offer note', 'Can pick up tomorrow');
+  const finish = h.defer(`/api/v1/listings/${listing.id}/offers`);
+  await press(ui, 'Send offer');
+
+  const request = h.requests.find(r => r.url.endsWith(`/listings/${listing.id}/offers`));
+  assert.equal(request.method, 'POST');
+  assert.deepEqual(JSON.parse(request.body), { amountCents: 2000, note: 'Can pick up tomorrow' });
+  assert.equal(request.headers.get('Authorization'), `Bearer ${token}`);
+
+  await act(async () => finish(201, { id: 'offer-1', listingID: listing.id, listingTitle: listing.title,
+    amountCents: 2000, note: 'Can pick up tomorrow', status: 'pending', createdAt: '2026-11-23T00:00:00Z',
+    decidedAt: null, counterparty: 'Another Student' }));
+  assert.ok(hasText(ui, 'Offer sent'));
+});
+
+test('a seller accepts a pending offer and the board reloads', async t => {
+  const h = harness(token);
+  h.reply('me', 200, user);
+  const ui = await mount(t, h.App);
+  const received = { id: 'offer-9', listingID: listing.id, listingTitle: listing.title, amountCents: 2100,
+    note: null, status: 'pending', createdAt: '2026-11-23T00:00:00Z', decidedAt: null, counterparty: 'Buyer B' };
+  h.reply('/api/v1/me/listings', 200, [{ status: 'active', listing, revision: 'initial' }]);
+  h.reply('/api/v1/me/offers', 200, { received: [received], sent: [] });
+
+  await press(ui, 'My listings');
+  await press(ui, 'Offers');
+  assert.ok(hasText(ui, '$21.00 from Buyer B'));
+
+  const finish = h.defer('/api/v1/offers/offer-9/accept');
+  await press(ui, 'Accept $21.00 for Study desk');
+  await press(ui, 'Confirm accept $21.00');
+  const request = h.requests.find(r => r.url.endsWith('/offers/offer-9/accept'));
+  assert.equal(request.method, 'POST');
+
+  h.reply('/api/v1/me/offers', 200, { received: [{ ...received, status: 'accepted', decidedAt: '2026-11-23T01:00:00Z' }], sent: [] });
+  await act(async () => finish(200, { offer: { ...received, status: 'accepted', decidedAt: '2026-11-23T01:00:00Z' },
+    listing, revision: 'rev-2' }));
+  assert.ok(hasText(ui, 'Accepted'));
+});
