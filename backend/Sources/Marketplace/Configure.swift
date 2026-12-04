@@ -70,6 +70,7 @@ func configureApplication(
     app.migrations.add(CreateUserBlocks())
     app.migrations.add(CreateUnreadIndex())
     app.migrations.add(CreateGoogleIdentities())
+    app.migrations.add(CreateOffers())
 
     try await app.autoMigrate()
 

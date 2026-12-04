@@ -32,6 +32,7 @@ func configureRoutes(
         ["status": "ok"]
     }
 
+    registerOfferRoutes(app)
 
     let listings = app.grouped("api", "v1", "listings")
 

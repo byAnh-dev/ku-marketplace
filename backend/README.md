@@ -164,6 +164,28 @@ listings, Cancel without saving, and Reload listing to discard the local draft
 and retrieve current values. The additive revision migration preserves existing
 Sprint 1 records.
 
+## Offers
+
+Requirement 27/28. `POST /api/v1/listings/:id/offers` with `{ amountCents, note? }`
+creates a pending offer. The caller must be verified, must not own the listing,
+must not be blocked in either direction, and the listing must be `active` — a
+reserved or sold listing takes no new offers. The amount must be within
+$0.01–$100,000 and never above the asking price; the note is capped at 500
+characters. One pending offer per buyer per listing (`409` otherwise), and five
+offers per rolling ten minutes (`429` with the wait time in the message).
+
+`GET /api/v1/me/offers` returns `{ received, sent }` with the listing title, the
+other party's display name and ISO 8601 timestamps. Buyers withdraw with
+`POST /api/v1/offers/:id/withdraw`; sellers decline or accept with
+`POST /api/v1/offers/:id/decline` and `/accept`. Only the seller may decide, only
+the buyer may withdraw, and only while the offer is pending; anything else is
+`404` (not yours) or `409` (already decided).
+
+Accepting runs in one transaction: the offer is accepted with a decision
+timestamp, every other pending offer on that listing is declined, and the
+listing moves to `reserved` with a new revision. Messaging keeps working after
+the reservation, and declining leaves the listing active.
+
 ## Pickup locations
 
 Requirement 24 limits pickup to public KU meeting points. The approved list is
