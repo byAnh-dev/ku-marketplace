@@ -1,4 +1,5 @@
 @testable import Marketplace
+import Fluent
 import Foundation
 import Testing
 import VaporTesting
