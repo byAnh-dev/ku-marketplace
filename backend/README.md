@@ -201,6 +201,31 @@ A blank or omitted value becomes `To be arranged`. Anything else is refused
 with `422` and `fieldErrors.pickupArea` on both publish and edit, so a home
 address or room number can never be published. Details show the stored label.
 
+## Trust, safety and moderation
+
+Requirement 20. `POST /api/v1/listings/:id/reports` with `{ reason, comment? }`
+files a report. The caller must be verified, must not own the listing, and may
+report a given listing once (`409` after that). `reason` must be one of
+`prohibited-item`, `scam-or-fraud`, `harassment`, `spam`, `other`; the comment is
+capped at 500 characters. Both failures come back as `422` with field errors.
+Reports are visible to moderators only; the seller never learns who reported.
+
+Requirement 21. Accounts carry an optional `role`; `"admin"` unlocks
+`GET /api/v1/admin/reports?status=open` and the moderator actions
+`dismiss`, `remove-listing`, `suspend` and `unsuspend`. Removing a listing sets it
+to `deleted`, which hides it from every buyer while keeping the record and the
+audit. Moderators cannot suspend themselves, and every action writes a
+`moderation_audit` row inside the same transaction as the change.
+
+Requirement 22. A suspended account is rejected by the session check on every
+authenticated route (`403`), so suspension blocks listing, editing, offers and
+messaging at once; `unsuspend` restores access immediately.
+
+Requirement 34. `GET /api/v1/rules` is public and returns the Marketplace Rules
+(prohibited items, conduct, reporting, moderator powers), `lastUpdated`, the
+payment disclaimer and meeting-safety guidance. The app shows the disclaimer on
+listing details and on the Rules screen.
+
 ## Photo upload
 
 Send a bearer session and multipart file parts named `photos[]` in display

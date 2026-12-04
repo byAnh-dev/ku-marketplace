@@ -32,6 +32,7 @@ func configureRoutes(
         ["status": "ok"]
     }
 
+    registerTrustSafetyRoutes(app)
     registerOfferRoutes(app)
 
     let listings = app.grouped("api", "v1", "listings")
