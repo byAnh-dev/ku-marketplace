@@ -94,36 +94,63 @@ func registerTrustSafetyRoutes(_ app: Application) {
 
     admins.post("reports", ":id", "dismiss") { req async throws -> ReportView in
         let moderator = try await requireModerator(req)
-        let report = try await requireOpenReport(req)
-        report.status = ReportStatus.dismissed.rawValue
-        report.resolvedAt = Date()
-        report.resolvedBy = moderator
-        try await report.update(on: req.db)
-        try await audit(req, actor: moderator, action: "dismiss-report",
-                        target: ("report", try report.requireID().uuidString), detail: nil)
+        guard let reportID = req.parameters.get("id", as: UUID.self) else {
+            throw Abort(.notFound, reason: "This report is unavailable.")
+        }
+
+        // The status change and its audit row commit together, and the report is
+        // re-read inside so two moderators cannot both dismiss it.
+        let report = try await req.db.transaction { db -> ReportRecord in
+            guard let open = try await ReportRecord.find(reportID, on: db) else {
+                throw Abort(.notFound, reason: "This report is unavailable.")
+            }
+            guard open.status == ReportStatus.open.rawValue else {
+                throw Abort(.conflict, reason: "This report has already been handled.")
+            }
+            open.status = ReportStatus.dismissed.rawValue
+            open.resolvedAt = Date()
+            open.resolvedBy = moderator
+            try await open.update(on: db)
+            try await audit(db, actor: moderator, action: "dismiss-report",
+                            target: ("report", reportID.uuidString), detail: nil)
+            return open
+        }
         return try await view(of: report, on: req.db)
     }
 
     admins.post("reports", ":id", "remove-listing") { req async throws -> ReportView in
         let moderator = try await requireModerator(req)
-        let report = try await requireOpenReport(req)
-        guard let listing = try await ListingRecord.query(on: req.db)
-            .filter(\.$listingID == report.listingID).first()
-        else { throw Abort(.notFound, reason: "This listing is unavailable.") }
+        guard let reportID = req.parameters.get("id", as: UUID.self) else {
+            throw Abort(.notFound, reason: "This report is unavailable.")
+        }
 
-        // Removing hides it from buyers but keeps the record for the owner and
-        // the audit trail.
-        listing.status = Catalog.Status.deleted.rawValue
-        listing.revision = UUID().uuidString
-        listing.updatedAt = Date()
-        try await listing.update(on: req.db)
+        // Listing change, report resolution and audit row are one transaction:
+        // a half-applied removal would leave a hidden listing with an open report.
+        let report = try await req.db.transaction { db -> ReportRecord in
+            guard let open = try await ReportRecord.find(reportID, on: db) else {
+                throw Abort(.notFound, reason: "This report is unavailable.")
+            }
+            guard open.status == ReportStatus.open.rawValue else {
+                throw Abort(.conflict, reason: "This report has already been handled.")
+            }
+            guard let listing = try await ListingRecord.query(on: db)
+                .filter(\.$listingID == open.listingID).first(),
+                  listing.status != Catalog.Status.deleted.rawValue
+            else { throw Abort(.notFound, reason: "This listing is unavailable.") }
 
-        report.status = ReportStatus.actioned.rawValue
-        report.resolvedAt = Date()
-        report.resolvedBy = moderator
-        try await report.update(on: req.db)
-        try await audit(req, actor: moderator, action: "remove-listing",
-                        target: ("listing", report.listingID), detail: report.reason)
+            listing.status = Catalog.Status.deleted.rawValue
+            listing.revision = UUID().uuidString
+            listing.updatedAt = Date()
+            try await listing.update(on: db)
+
+            open.status = ReportStatus.actioned.rawValue
+            open.resolvedAt = Date()
+            open.resolvedBy = moderator
+            try await open.update(on: db)
+            try await audit(db, actor: moderator, action: "remove-listing",
+                            target: ("listing", open.listingID), detail: open.reason)
+            return open
+        }
         return try await view(of: report, on: req.db)
     }
 
@@ -138,11 +165,14 @@ func registerTrustSafetyRoutes(_ app: Application) {
 
         let body = (try? req.content.decode(SuspendBody.self)) ?? SuspendBody(reason: nil)
         let reason = body.reason?.trimmingCharacters(in: .whitespacesAndNewlines)
-        account.suspendedAt = Date()
-        account.suspensionReason = (reason?.isEmpty ?? true) ? "Repeated marketplace violations." : reason
-        try await account.update(on: req.db)
-        try await audit(req, actor: moderator, action: "suspend-seller",
-                        target: ("account", targetID.uuidString), detail: account.suspensionReason)
+        let suspensionReason = (reason?.isEmpty ?? true) ? "Repeated marketplace violations." : reason
+        try await req.db.transaction { db in
+            account.suspendedAt = Date()
+            account.suspensionReason = suspensionReason
+            try await account.update(on: db)
+            try await audit(db, actor: moderator, action: "suspend-seller",
+                            target: ("account", targetID.uuidString), detail: suspensionReason)
+        }
 
         let response = Response(status: .ok)
         try response.content.encode(["id": targetID.uuidString, "suspended": "true",
@@ -156,11 +186,13 @@ func registerTrustSafetyRoutes(_ app: Application) {
               let account = try await Account.find(targetID, on: req.db)
         else { throw Abort(.notFound, reason: "This account is unavailable.") }
 
-        account.suspendedAt = nil
-        account.suspensionReason = nil
-        try await account.update(on: req.db)
-        try await audit(req, actor: moderator, action: "unsuspend-seller",
-                        target: ("account", targetID.uuidString), detail: nil)
+        try await req.db.transaction { db in
+            account.suspendedAt = nil
+            account.suspensionReason = nil
+            try await account.update(on: db)
+            try await audit(db, actor: moderator, action: "unsuspend-seller",
+                            target: ("account", targetID.uuidString), detail: nil)
+        }
 
         let response = Response(status: .ok)
         try response.content.encode(["id": targetID.uuidString, "suspended": "false"] as [String: String])
@@ -186,20 +218,10 @@ private func requireModerator(_ req: Request) async throws -> UUID {
     return id
 }
 
-private func requireOpenReport(_ req: Request) async throws -> ReportRecord {
-    guard let id = req.parameters.get("id", as: UUID.self),
-          let report = try await ReportRecord.find(id, on: req.db)
-    else { throw Abort(.notFound, reason: "This report is unavailable.") }
-    guard report.status == ReportStatus.open.rawValue else {
-        throw Abort(.conflict, reason: "This report has already been handled.")
-    }
-    return report
-}
-
-private func audit(_ req: Request, actor: UUID, action: String,
+private func audit(_ db: any Database, actor: UUID, action: String,
                    target: (type: String, id: String), detail: String?) async throws {
     try await AuditRecord(actorID: actor, action: action, targetType: target.type,
-                          targetID: target.id, detail: detail).create(on: req.db)
+                          targetID: target.id, detail: detail).create(on: db)
 }
 
 private func view(of report: ReportRecord, on db: any Database) async throws -> ReportView {
