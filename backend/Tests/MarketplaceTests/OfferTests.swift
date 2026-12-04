@@ -231,7 +231,11 @@ import VaporTesting
                                       priceCents: 10_000 - index, condition: "Good",
                                       category: "Electronics", sellerDisplayName: "Offer Student",
                                       pickupArea: "Watson Library", photoURLs: [])
-                try await Catalog(database: app.db).add(listing, ownerID: seller.id.uuidString)
+                // Inserted straight into the table: Catalog.add would apply the
+                // seller's five-listings-per-ten-minutes quota.
+                try await ListingRecord(row: Catalog.Row(ownerID: seller.id.uuidString,
+                                                         status: .active, listing: listing))
+                    .create(on: app.db)
                 listings.append(listing)
             }
 
