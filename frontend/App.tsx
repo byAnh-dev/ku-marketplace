@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Image, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FavoriteControl, FavoritesProvider, SavedListings } from './src/Favorites';
 import { Button } from './src/Button';
 import { StatusBar } from 'expo-status-bar';
 import { ApiError, detail, Listing, ListingFilters, ListingSort, ownedListing, photoURL, search } from './src/api';
@@ -46,7 +47,7 @@ function Photo({ uri }: { uri?: string }) {
     <View style={[s.photo, s.placeholder]}><Text style={s.label}>No photo</Text></View>;
 }
 
-function Details({ id, back, ownerToken, contact, token, onExpired }: { id: string; back: () => void; ownerToken?: string;
+function Details({ id, back, savedOpen, ownerToken, contact, token, onExpired }: { id: string; back: () => void; ownerToken?: string; savedOpen: boolean;
   contact: (listing: Listing, existing?: Conversation) => void; token?: string; onExpired: () => void }) {
   const pendingContact = useRef<AbortController | null>(null);
   const [checking, setChecking] = useState(false);
@@ -78,10 +79,11 @@ function Details({ id, back, ownerToken, contact, token, onExpired }: { id: stri
   }, [ownerToken]);
   const { state, retry } = useResource(id, load);
   return <ScrollView contentContainerStyle={s.page}>
-    <Button title={ownerToken ? 'Back to my listings' : 'Back to marketplace'} onPress={back} />
+    <Button title={ownerToken ? 'Back to my listings' : savedOpen ? 'Back to saved listings' : 'Back to marketplace'} onPress={back} />
     {state.phase !== 'ready' ? <Feedback state={state} retry={retry} /> : <>
       <Text style={s.label}>{state.value.listing.category}</Text><Text style={s.heading}>{state.value.listing.title}</Text>
       <Text style={s.price}>{money(state.value.listing.priceCents)}</Text>
+      {!ownerToken && <FavoriteControl id={id} />}
       {state.value.status && <Text style={s.body}>Status: {state.value.status}</Text>}
       {state.value.listing.photoURLs.length ? state.value.listing.photoURLs.map(uri => <Photo key={uri} uri={uri} />) : <Photo />}
       <Text style={s.body}>{state.value.listing.description}</Text>
@@ -210,11 +212,14 @@ function Market({ query, setQuery, filters, setFilters, sort, setSort, open, acc
       <>
         {state.value.items.length === 0 && <Text style={s.body}>{applied > 0 ? 'No listings match these filters.' :
           query.trim() ? 'No matching items. Try another keyword.' : 'No active listings yet.'}</Text>}
-        {state.value.items.map(item => <Pressable key={item.id} accessibilityRole="button" style={s.card} onPress={() => open(item.id)}>
-          <Photo uri={item.photoURLs[0]} /><Text style={s.label}>{item.category}</Text>
-          <Text style={s.title}>{item.title}</Text><Text style={s.price}>{money(item.priceCents)}</Text>
-          {!!postedLabel(item.postedAt) && <Text style={s.label}>{postedLabel(item.postedAt)}</Text>}
-        </Pressable>)}
+        {state.value.items.map(item => <View key={item.id} style={s.card}>
+          <Pressable accessibilityRole="button" style={{ gap: 6 }} onPress={() => open(item.id)}>
+            <Photo uri={item.photoURLs[0]} /><Text style={s.label}>{item.category}</Text>
+            <Text style={s.title}>{item.title}</Text><Text style={s.price}>{money(item.priceCents)}</Text>
+            {!!postedLabel(item.postedAt) && <Text style={s.label}>{postedLabel(item.postedAt)}</Text>}
+          </Pressable>
+          <FavoriteControl id={item.id} />
+        </View>)}
         <View style={s.pagination}>
           {page > 1 && <Button title="Previous page" onPress={() => setPage(current => current - 1)} />}
           {state.value.hasMore && <Button title="Next page" onPress={() => setPage(current => current + 1)} />}
@@ -228,6 +233,7 @@ export default function App() {
   const [query, setQuery] = useState('');
   const [filters, setFilters] = useState<ListingFilters>({});
   const [sort, setSort] = useState<ListingSort>('newest');
+  const [savedOpen, setSavedOpen] = useState(false);
   const [dashboardOpen, setDashboardOpen] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
   const [myListingsOpen, setMyListingsOpen] = useState(false);
@@ -252,7 +258,7 @@ export default function App() {
   async function signOut() {
     if (!session) return;
     setSigningOut(true); setAuthError('');
-    try { await logout(session.token); setDashboardOpen(false); setMessageScreen(null); setSession(null); }
+    try { await logout(session.token); setSavedOpen(false); setDashboardOpen(false); setMessageScreen(null); setSession(null); }
     catch { setAuthError('Could not finish logging out. Check your connection and try again.'); }
     finally { setSigningOut(false); }
   }
@@ -276,7 +282,7 @@ export default function App() {
     finally { setLinking(false); }
   }
   const sessionExpired = useCallback(() => {
-    setDashboardOpen(false); setSession(null); setMessageScreen(null); setMyListingsOpen(false); setAuthOpen(true);
+    setDashboardOpen(false); setSavedOpen(false); setSession(null); setMessageScreen(null); setMyListingsOpen(false); setAuthOpen(true);
   }, []);
   const poll = useMessageRefresh(session, sessionExpired);
   const account = restoring ? <ActivityIndicator accessibilityLabel="Restoring session" /> : restoreError ? <View>
@@ -285,22 +291,25 @@ export default function App() {
   </View> : session ? <View style={{ gap: 12 }}>
     <Text style={s.body}>Signed in as {session.user.displayName}</Text>
     <Button title={poll.counts?.total ? `Messages (${poll.counts.total} unread)` : 'Messages'} disabled={signingOut} onPress={() => { setDashboardOpen(false); setMessageScreen({ kind: 'inbox' }); }} />
+    <Button title="Saved listings" disabled={signingOut} onPress={() => setSavedOpen(true)} />
     <Button title="My listings" disabled={signingOut} onPress={() => { setDashboardOpen(false); setMyListingsOpen(true); }} />
     {!!googleButton && (session.user.googleLinked ? <Text style={s.label}>Google account linked</Text> :
       <Button title={linking ? 'Linking Google account…' : 'Link Google account'} disabled={signingOut || linking} onPress={linkGoogle} />)}
     <Button title={signingOut ? 'Logging out...' : 'Log out'} disabled={signingOut || linking} onPress={signOut} />
     {!!authError && <Text accessibilityRole="alert" style={s.body}>{authError}</Text>}
   </View> : <Button title="Student login / register" onPress={() => setAuthOpen(true)} />;
-  return <SafeAreaView style={s.fill}><StatusBar style="dark" />
+  return <FavoritesProvider key={session?.token ?? 'guest'} token={session?.token} managing={myListingsOpen} listOpen={savedOpen && !id}>
+    <SafeAreaView style={s.fill}><StatusBar style="dark" />
     {authOpen ? <AuthScreen onBack={() => setAuthOpen(false)} onLogin={value => { setSession(value); setAuthError(''); setAuthOpen(false); }} /> :
       session && messageScreen?.kind === 'inbox' ? <InboxScreen key={session.token} session={session} poll={poll} onExpired={sessionExpired}
         back={() => { setId(null); setMessageScreen(null); }} open={conversation => setMessageScreen({ kind: 'thread', conversation })} /> :
       session && messageScreen && messageScreen.kind !== 'inbox' ? <ThreadScreen key={session.token} screen={messageScreen} session={session} poll={poll} onExpired={sessionExpired}
         back={sent => setMessageScreen(sent || messageScreen.kind === 'thread' ? { kind: 'inbox' } : null)} /> :
-      id ? <Details id={id} back={() => setId(null)} ownerToken={myListingsOpen ? session?.token : undefined} token={session?.token} onExpired={sessionExpired}
+      id ? <Details id={id} savedOpen={savedOpen} back={() => setId(null)} ownerToken={myListingsOpen ? session?.token : undefined} token={session?.token} onExpired={sessionExpired}
         contact={(listing, existing) => session ? setMessageScreen(existing ? { kind: 'thread', conversation: existing } : { kind: 'new', listing }) : setAuthOpen(true)} /> :
       myListingsOpen && session ? <MyListings token={session.token} onBack={() => setMyListingsOpen(false)} onViewOwned={setId}
         onOpen={listing => { setMyListingsOpen(false); setId(listing.id); }} onSessionExpired={sessionExpired} /> :
+      session && savedOpen ? <SavedListings back={() => setSavedOpen(false)} open={setId} /> :
       session && dashboardOpen ? <ScrollView contentContainerStyle={s.page}>
         <Button title="Back to marketplace" onPress={() => setDashboardOpen(false)} />
         <Text accessibilityRole="header" style={s.heading}>Dashboard</Text>
@@ -308,7 +317,7 @@ export default function App() {
       </ScrollView> :
       <Market query={query} setQuery={setQuery} filters={filters} setFilters={setFilters} sort={sort} setSort={setSort} open={setId}
         account={Platform.OS === 'web' && session ? <Button title={poll.counts?.total ? `Dashboard (${poll.counts.total} unread)` : 'Dashboard'} onPress={() => setDashboardOpen(true)} /> : account} />}
-  </SafeAreaView>;
+  </SafeAreaView></FavoritesProvider>;
 }
 
 const s = StyleSheet.create({

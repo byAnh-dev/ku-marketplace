@@ -107,6 +107,7 @@ function harness(storedToken, clock, googleResults) {
         requests.push(request);
         const queue = replies.get(route);
         if (!queue?.length && route === '/api/v1/me/unread') return response(200, { total: 0, threads: [] });
+        if (!queue?.length && route === '/api/v1/me/favorites') return response(200, { items: [], ownedListingIDs: [] });
         if (!queue?.length && route === '/api/v1/listings' && (!options.method || options.method === 'GET')) return response(200, [listing]);
         if (!queue?.length && route === '/api/v1/listings/desk-1') return response(200, listing);
         assert.ok(queue?.length, `Unexpected request: ${route}`);
@@ -1018,4 +1019,27 @@ test('cards and details show the posting date and public status', async t => {
   await act(async () => { card.props.onPress(); });
   assert.ok(hasText(ui, 'Status: Active'));
   assert.ok(hasText(ui, 'Posted'));
+});
+
+test('saving a card updates details and unavailable favorites can still be removed', async t => {
+  const h = harness(token);
+  h.reply('me', 200, user);
+  const ui = await mount(t, h.App);
+  const collection = '/api/v1/me/favorites';
+  const itemPath = collection + '/' + listing.id;
+  const saved = status => ({ items: [{ id: listing.id, title: listing.title, status }], ownedListingIDs: [] });
+  h.reply(itemPath, 200, saved('active'));
+  await press(ui, 'Save');
+  assert.equal(h.requests.find(r => r.url.endsWith(itemPath)).method, 'PUT');
+  const card = ui.container.queryAll(n => n.type === 'Pressable').find(n => text(n).includes(listing.title));
+  await act(async () => { card.props.onPress(); });
+  assert.ok(control(ui, 'Unsave'));
+  await press(ui, 'Back to marketplace');
+  h.reply(collection, 200, saved('sold'));
+  await press(ui, 'Saved listings');
+  assert.ok(hasText(ui, 'Unavailable (sold)'));
+  h.reply(itemPath, 200, { items: [], ownedListingIDs: [] });
+  await press(ui, 'Unsave');
+  assert.ok(hasText(ui, 'You have no saved listings.'));
+  assert.equal(h.requests.filter(r => r.url.endsWith(itemPath)).at(-1).method, 'DELETE');
 });
