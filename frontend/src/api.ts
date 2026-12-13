@@ -25,7 +25,7 @@ export type CreateListingBody = {
 export type PickedPhoto = { uri: string };
 
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string, readonly fieldErrors: Record<string, string> = {}) {
+  constructor(readonly status: number, message: string, readonly fieldErrors: Record<string, string> = {}, readonly retryAfterSeconds?: number) {
     super(message);
   }
 }
@@ -93,7 +93,8 @@ export async function authenticatedRequest<T>(path: string, token: string, body?
         response.status === 403 ? 'Verify your KU email before managing listings.' :
         response.status === 404 ? 'This listing is unavailable.' :
         fieldErrors.photos || (typeof data?.reason === 'string' ? data.reason : 'The listing request could not be completed.');
-      throw new ApiError(response.status, message, fieldErrors);
+      const seconds = retryAfter && /^\d+$/.test(retryAfter) ? Number(retryAfter) : undefined;
+      throw new ApiError(response.status, message, fieldErrors, seconds);
     }
     if (data === null) throw new Error('The marketplace returned an invalid response. Please try again.');
     return data as T;

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { uuid } from 'expo';
-import { ActivityIndicator, AppState, Button, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ApiError, type Listing } from './api';
+import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image } from 'expo-image';
+import { ApiError, photoURL, type Listing } from './api';
+import { MarketplaceStateScreen } from './MarketplaceStateScreen';
 import type { Session } from './auth';
 import { setBlocked } from './blocks';
 import { history, inbox, mergeMessages, sendMessage, type Conversation, type Message } from './messaging';
@@ -92,7 +94,33 @@ export function useMessageRefresh(session: Session | null, onExpired: () => void
 
 type Shared = { session: Session; poll: ReturnType<typeof useMessageRefresh>; back: () => void; onExpired: () => void };
 
-export function InboxScreen({ session, poll, back, onExpired, open }: Shared & { open: (conversation: Conversation) => void }) {
+function Backdrop() {
+  return <Image source={require('../assets/market-design/backdrop.svg')} style={s.background} contentFit="fill" accessible={false} />;
+}
+
+function StatusBadge({ status }: { status: Conversation['listingStatus'] }) {
+  return <Text style={[s.status, status === 'active' && s.active]}>{status === 'active' ? '●  ' : ''}{status[0].toUpperCase() + status.slice(1)}</Text>;
+}
+
+function Thumbnail({ uri, small = false }: { uri?: string; small?: boolean }) {
+  return uri ? <Image source={{ uri: photoURL(uri) }} style={[s.photo, small && s.smallPhoto]} contentFit="cover" accessible={false} /> :
+    <View style={[s.photo, small && s.smallPhoto]} />;
+}
+
+function timeLabel(value?: string, calendar = false) {
+  if (!value) return '';
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return '';
+  if (calendar && date.toDateString() !== new Date().toDateString()) {
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+  return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+}
+
+export function InboxScreen({ session, poll, back, onExpired, open, footer }: Shared & { open: (conversation: Conversation) => void; footer?: React.ReactNode }) {
   const [rows, setRows] = useState<Conversation[] | null>(null);
   const [error, setError] = useState('');
   usePoll(poll.active, poll.tick, useCallback(async signal => {
@@ -105,17 +133,37 @@ export function InboxScreen({ session, poll, back, onExpired, open }: Shared & {
     });
   }, [session.token, onExpired]));
   const unread = new Map(poll.counts?.threads.map(row => [row.conversationId, row.unreadCount]));
-  return <View style={s.page}>
-    <Button title="Back to marketplace" onPress={back} />
-    <Text style={s.heading}>Messages</Text>
-    {!!error && <View><Text accessibilityRole="alert">{error}</Text><Button title="Retry inbox" onPress={poll.refresh} /></View>}
+  if (error && !rows) return <MarketplaceStateScreen kind="error" onAction={poll.refresh} />;
+  return <View style={s.page}><Backdrop />
+    <View style={s.inboxHeader}>
+      <View style={s.between}><Text accessibilityRole="header" style={s.heading}>Messages</Text>
+        {!!poll.counts?.total && <Text style={s.unread}>{poll.counts.total} unread</Text>}</View>
+      <Text style={s.subheading}>Chat with verified Jayhawks</Text>
+    </View>
+    {!!error && <Pressable accessibilityRole="button" onPress={poll.refresh}><Text style={s.link}>Retry inbox</Text></Pressable>}
     {rows ? <FlatList data={rows} keyExtractor={row => row.id}
-      ListEmptyComponent={<Text>No conversations yet.</Text>}
-      renderItem={({ item }) => <Pressable accessibilityRole="button" style={s.row} onPress={() => open(item)}>
-        <Text style={s.subtitle}>{item.listingTitle}</Text><Text>{item.peerDisplayName}</Text>
-        {!!unread.get(item.id) && <Text>{unread.get(item.id)} unread</Text>}
-        {!item.canMessage && <Text>Read-only</Text>}
-      </Pressable>} /> : !error && <ActivityIndicator accessibilityLabel="Loading conversations" />}
+      style={s.flex} contentContainerStyle={s.inboxList}
+      ListEmptyComponent={<View style={s.empty}>
+        <View style={s.emptyIcon}><Image source={require('../assets/market-design/messages.svg')} style={{ width: 36, height: 36 }} accessible={false} /></View>
+        <Text style={s.emptyHeading}>No conversations yet</Text>
+        <Text style={s.emptyCopy}>Browse verified listings and start a safe campus exchange.</Text>
+        <Pressable accessibilityRole="button" onPress={back} style={s.primary}><Text style={s.primaryText}>Browse listings</Text></Pressable>
+      </View>}
+      renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`Conversation with ${item.peerDisplayName} about ${item.listingTitle}`}
+        style={[s.conversation, (item.blockedByMe || item.listingStatus === 'deleted') && s.mutedRow]} onPress={() => open(item)}>
+        {item.blockedByMe && !item.thumbnail ?
+          <View style={[s.photo, s.box]}><Image source={require('../assets/market-design/box.svg')} style={{ width: 48, height: 48 }} accessible={false} /></View> : <Thumbnail uri={item.thumbnail} />}
+        <View style={s.flex}><View style={s.line}><Text numberOfLines={1} style={s.peer}>{item.peerDisplayName} <Text style={s.check}>✓</Text></Text>
+          {item.listingStatus !== 'active' && <StatusBadge status={item.listingStatus} />}
+          {item.blockedByMe && <Image source={require('../assets/market-design/blocked.svg')} style={{ width: 14, height: 14 }} accessible={false} />}</View>
+          <Text numberOfLines={1} style={s.listingLabel}>{item.listingTitle}</Text>
+          <Text numberOfLines={2} style={[s.preview, !!unread.get(item.id) && s.bold]}>
+            {item.blockedByMe ? 'You blocked this contact.' : item.listingStatus === 'deleted' ? 'Listing was removed. History is read-only.' : item.latestMessage}
+          </Text></View>
+        <View style={s.rowEnd}><Text style={s.time}>{timeLabel(item.latestAt, true)}</Text>
+          {!!unread.get(item.id) && <Text style={s.unread}>{unread.get(item.id)}</Text>}</View>
+      </Pressable>} /> : <ActivityIndicator accessibilityLabel="Loading conversations" />}
+    {footer ?? <Pressable accessibilityRole="button" onPress={back} style={s.centerButton}><Text style={s.link}>Back to marketplace</Text></Pressable>}
   </View>;
 }
 
@@ -131,6 +179,20 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
   const [busy, setBusy] = useState(false);
   const [sendError, setSendError] = useState('');
   const [historyError, setHistoryError] = useState('');
+  const [denied, setDenied] = useState(false);
+  const [showBlockSheet, setShowBlockSheet] = useState(false);
+  const [retryAt, setRetryAt] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const cooldown = Math.max(0, Math.ceil((retryAt - now) / 1000));
+  useEffect(() => {
+    if (!retryAt) return;
+    const timer = setInterval(() => {
+      const time = Date.now();
+      setNow(time);
+      if (time >= retryAt) setRetryAt(0);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [retryAt]);
   const mounted = useRef(false);
   const inFlight = useRef(false);
   const olderRequest = useRef<AbortController | null>(null);
@@ -150,7 +212,7 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
     else display(cause instanceof Error ? cause.message : 'Please try again.');
   }, [onExpired]);
 
-  usePoll(!!id && poll.active, poll.tick, useCallback(async signal => {
+  usePoll(!!id && !denied && poll.active, poll.tick, useCallback(async signal => {
     if (!id) return;
     const generation = policyGeneration.current;
     async function load(conversationId: string) {
@@ -170,7 +232,12 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
         if (!page.hasNewer) return;
       }
     }
-    await load(id).catch(cause => { if (!signal.aborted) failed(cause, setHistoryError); });
+    await load(id).catch(cause => {
+      if (signal.aborted) return;
+      if (cause instanceof ApiError && [403, 404].includes(cause.status)) {
+        setDenied(true); setMessages([]); setDraft('');
+      } else failed(cause, setHistoryError);
+    });
   }, [id, session.token, failed]));
 
   async function loadOlder() {
@@ -208,7 +275,7 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
   }, [poll.active, queueVisible]);
 
   async function send() {
-    if (inFlight.current || !state.canMessage || !draft.trim()) return;
+    if (inFlight.current || !state.canMessage || retryAt > Date.now() || !draft.trim()) return;
     inFlight.current = true; setBusy(true); setSendError('');
     try {
       if (pending.current?.body !== draft) pending.current = { body: draft, key: uuid.v4() };
@@ -220,6 +287,10 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
       poll.refresh();
     } catch (cause) {
       failed(cause, setSendError);
+      if (mounted.current && cause instanceof ApiError && cause.status === 429 && cause.retryAfterSeconds) {
+        const time = Date.now();
+        setNow(time); setRetryAt(time + cause.retryAfterSeconds * 1000);
+      }
       if (mounted.current && cause instanceof ApiError && (cause.status === 403 || cause.status === 409)) poll.refresh();
     } finally { inFlight.current = false; if (mounted.current) setBusy(false); }
   }
@@ -230,35 +301,141 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
     policyGeneration.current++;
     try {
       const next = await setBlocked(session.token, id, !state.blockedByMe);
-      if (mounted.current) setState(current => ({ ...current, ...next, canMessage: next.canMessage && current.listingStatus !== 'sold' && current.listingStatus !== 'deleted' }));
+      if (mounted.current) {
+        setState(current => ({ ...current, ...next, canMessage: next.canMessage && current.listingStatus !== 'sold' && current.listingStatus !== 'deleted' }));
+        setShowBlockSheet(false);
+      }
     } catch (cause) { failed(cause, setSendError); }
     finally {
       policyGeneration.current++; inFlight.current = false;
       if (mounted.current) { setBusy(false); poll.refresh(); }
     }
   }
+  const listing = screen.kind === 'new' ? screen.listing : null;
+  const peer = listing?.sellerDisplayName ?? existing?.peerDisplayName ?? '';
+  const title = listing?.title ?? existing?.listingTitle;
+  const price = listing?.priceCents ?? existing?.priceCents;
+  const isInactive = state.listingStatus === 'sold' || state.listingStatus === 'deleted';
+  const blockAction = state.blockedByMe ? 'Unblock' : 'Block';
+  const reversed = useMemo(() => [...messages].reverse(), [messages]);
+  const pendingSend = pending.current;
+  if (denied) return <MarketplaceStateScreen kind="conversationDenied" onAction={() => back(true)} />;
   return <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-    <Button title={id ? 'Back to messages' : 'Back to listing'} onPress={() => back(!!id)} disabled={busy} />
-    <Text style={s.heading}>{screen.kind === 'new' ? screen.listing.title : screen.conversation.listingTitle}</Text>
-    <Text>{screen.kind === 'new' ? screen.listing.sellerDisplayName : screen.conversation.peerDisplayName}</Text>
-    {!!id && <Button title={state.blockedByMe ? 'Unblock user' : 'Block user'} onPress={toggleBlock} disabled={busy} />}
-    {!!historyError && <Text accessibilityRole="alert">{historyError}</Text>}
-    {hasOlder && <Button title="Load older messages" disabled={olderBusy} onPress={loadOlder} />}
-    <FlatList style={{ flex: 1 }} inverted data={[...messages].reverse()} keyExtractor={item => String(item.sequence)}
+    <Backdrop />
+    <View style={s.threadHeader}>
+      <Pressable accessibilityRole="button" accessibilityLabel={id ? 'Back to messages' : 'Back to listing'} onPress={() => back(!!id)} disabled={busy} style={s.iconButton}><Image source={require('../assets/market-design/back.svg')} style={s.glyph} accessible={false} /></Pressable>
+      {!!id && <Pressable accessibilityRole="button" accessibilityLabel={blockAction + ' user'} disabled={busy}
+        onPress={() => { setSendError(''); setShowBlockSheet(true); }} style={s.iconButton}><Image source={require('../assets/market-design/menu.svg')} style={s.glyph} accessible={false} /></Pressable>}
+    </View>
+    <View style={s.pin}>
+      <Thumbnail uri={listing?.photoURLs[0] ?? existing?.thumbnail} small />
+      <View style={s.flex}><Text style={s.pinTitle} numberOfLines={2}>{title}</Text>
+        <Text style={s.listingLabel}>{price !== undefined ? '$' + (price / 100).toLocaleString() + ' • ' : ''}{state.listingStatus[0].toUpperCase() + state.listingStatus.slice(1)}</Text></View>
+      <StatusBadge status={state.listingStatus} />
+    </View>
+    {!state.canMessage && <View style={s.banner}><Text style={s.peer}>{state.blockedByMe ? 'You blocked this user' : isInactive ? 'This item is no longer available' : 'This conversation is read-only.'}</Text>
+      {state.blockedByMe ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => setShowBlockSheet(true)}><Text style={s.listingLabel}>Unblock to send messages. <Text style={s.link}>Unblock</Text></Text></Pressable>
+        : isInactive && <Text style={s.listingLabel}>History is read-only.</Text>}</View>}
+    {!!historyError && <Pressable accessibilityRole="button" onPress={poll.refresh} style={s.centerButton}><Text accessibilityRole="alert" style={s.error}>{historyError} · Retry</Text></Pressable>}
+    {hasOlder && <Pressable accessibilityRole="button" onPress={loadOlder} disabled={olderBusy} style={s.centerButton}><Text style={s.link}>Load older messages</Text></Pressable>}
+    <FlatList style={s.flex} contentContainerStyle={s.history} inverted data={reversed} keyExtractor={item => String(item.sequence)}
       maintainVisibleContentPosition={{ minIndexForVisible: 0 }} viewabilityConfig={viewabilityConfig} onViewableItemsChanged={onViewableItemsChanged}
-      renderItem={({ item }) => <View style={s.row}><Text style={s.subtitle}>{item.senderDisplayName}</Text><Text>{item.body}</Text>
-        <Text>{new Date(item.createdAt).toLocaleString()}</Text></View>} />
-    {!!sendError && <Text accessibilityRole="alert">{sendError}</Text>}
-    {state.canMessage ? <><TextInput multiline accessibilityLabel="Message" placeholder="Write a message" style={s.input} editable={!busy}
-      value={draft} onChangeText={setDraft} /><Button title={sendError && pending.current?.body === draft ? 'Retry send' : 'Send'}
-      disabled={busy || !draft.trim()} onPress={send} /></> : <Text>This conversation is read-only.</Text>}
+      ListHeaderComponent={pendingSend && !messages.some(message => message.clientMessageId === pendingSend.key) ? <View style={s.sentWrap}>
+        <View style={[s.bubble, s.sentBubble]}><Text style={s.sentText}>{pendingSend.body}</Text></View>
+        {sendError ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" disabled={busy || !state.canMessage || !!cooldown || pendingSend.body !== draft}
+          onPress={send} style={s.line}><Image source={require('../assets/market-design/send-failed.svg')} style={{ width: 12, height: 12 }} accessible={false} />
+            <Text style={s.error}>Not sent. Tap to retry</Text></Pressable> : <Text style={s.time}>◷ Pending</Text>}
+      </View> : undefined}
+      renderItem={({ item, index }) => {
+        const mine = item.senderId.toLowerCase() === userId;
+        const day = new Date(item.createdAt);
+        const previous = reversed[index + 1];
+        const startsDay = !previous || day.toDateString() !== new Date(previous.createdAt).toDateString();
+        return <View>
+          {startsDay && <View style={s.dateRow}><View style={s.rule} /><Text style={s.time}>
+            {day.toDateString() === new Date().toDateString() ? 'Today' : day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+          </Text><View style={s.rule} /></View>}
+          <View style={mine ? s.sentWrap : s.receivedWrap}>
+            <View style={[s.bubble, mine ? s.sentBubble : s.receivedBubble]}><Text style={mine ? s.sentText : s.messageText}>{item.body}</Text></View>
+            <Text style={s.time}>{timeLabel(item.createdAt)}{mine && ' · ✓ Sent'}</Text>
+          </View></View>;
+      }} />
+    {!!sendError && !cooldown && !showBlockSheet && <Text accessibilityRole="alert" style={s.errorLine}>{sendError}</Text>}
+    {state.canMessage && <View style={s.composer}>
+      <TextInput multiline numberOfLines={1} accessibilityLabel="Message" placeholder={'Message ' + peer} placeholderTextColor="#737780" style={s.input} editable={!busy}
+        value={draft} onChangeText={setDraft} />
+      <Pressable accessibilityRole="button" accessibilityLabel="Send" disabled={busy || !draft.trim() || !!cooldown}
+        style={[s.send, !!draft.trim() && !cooldown && s.sendReady]} onPress={send}><Image source={require('../assets/market-design/send.svg')}
+          tintColor={draft.trim() && !cooldown ? 'white' : '#17181c'} style={s.glyph} accessible={false} /></Pressable>
+    </View>}
+    {!!cooldown && <Text accessibilityLiveRegion="polite" style={s.errorLine}>You're sending too fast. Try again in {cooldown}s.</Text>}
+    {showBlockSheet && <View style={s.overlay} accessibilityViewIsModal>
+      <Pressable style={s.scrim} accessibilityRole="button" accessibilityLabel="Dismiss options" disabled={busy} onPress={() => setShowBlockSheet(false)} />
+      <View style={s.sheet}><View style={s.handle} /><Text accessibilityRole="header" style={s.sheetTitle}>{blockAction} {peer}?</Text>
+        <Text style={s.sheetBody}>{state.blockedByMe ? 'They will be able to message you again on active listings.' :
+          "They won't be able to message you on any listing. Your chat history stays visible, read-only."}</Text>
+        {!!sendError && <Text accessibilityRole="alert" style={s.error}>{sendError}</Text>}
+        <Pressable accessibilityRole="button" disabled={busy} onPress={toggleBlock} style={[s.sheetAction, state.blockedByMe ? s.primary : s.destructive]}>
+          <Text style={state.blockedByMe ? s.primaryText : s.dangerText}>{blockAction}</Text></Pressable>
+        <Pressable accessibilityRole="button" disabled={busy} style={s.sheetAction} onPress={() => setShowBlockSheet(false)}><Text style={s.peer}>Cancel</Text></Pressable>
+      </View></View>}
   </KeyboardAvoidingView>;
 }
 
+const regular = 'PlusJakartaSans_400Regular', semibold = 'PlusJakartaSans_600SemiBold', bold = 'PlusJakartaSans_700Bold';
+const topInset = Platform.OS === 'web' ? 59 : 0;
 const s = StyleSheet.create({
-  page: { flex: 1, padding: 16, gap: 8, backgroundColor: '#f7f6f1' },
-  heading: { fontSize: 26, fontWeight: '700', color: '#152f52' },
-  subtitle: { fontSize: 16, fontWeight: '600', color: '#152f52' },
-  row: { padding: 12, marginVertical: 4, gap: 4, borderRadius: 8, backgroundColor: 'white' },
-  input: { color: '#152f52', backgroundColor: 'white', borderColor: '#9aa7b5', borderWidth: 1, padding: 10, borderRadius: 8, maxHeight: 110 },
+  page: { flex: 1, backgroundColor: 'white' }, flex: { flex: 1 },
+  background: { position: 'absolute', width: '100%', height: '100%', top: 0, left: 0 },
+  between: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  inboxHeader: { paddingTop: topInset + 12, paddingBottom: 12, paddingHorizontal: 20, gap: 2 },
+  heading: { fontFamily: bold, color: '#17181c', fontSize: 32, lineHeight: 43, letterSpacing: -1.5 },
+  subheading: { fontFamily: regular, fontSize: 14, lineHeight: 21, color: '#616777' },
+  inboxList: { paddingHorizontal: 20, paddingBottom: 18, flexGrow: 1 },
+  conversation: { backgroundColor: 'white', borderRadius: 20, borderWidth: 1, borderColor: '#e7e8ec', minHeight: 87,
+    padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
+  mutedRow: { opacity: 0.56 }, line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
+  photo: { width: 54, height: 54, borderRadius: 14, backgroundColor: '#f5f5f7' },
+  box: { alignItems: 'center', justifyContent: 'center' },
+  smallPhoto: { width: 46, height: 46, borderRadius: 12 },
+  peer: { fontFamily: bold, fontSize: 14, color: '#17181c' }, check: { color: '#00865a' },
+  listingLabel: { fontFamily: regular, color: '#5f6675', fontSize: 11, lineHeight: 16 },
+  preview: { fontFamily: regular, color: '#5d6474', fontSize: 12, lineHeight: 17, marginTop: 4 }, bold: { fontFamily: bold, color: '#17181c' },
+  rowEnd: { alignItems: 'center', gap: 8 }, time: { fontFamily: regular, fontSize: 10, color: '#788294' },
+  unread: { color: 'white', backgroundColor: '#0051ba', borderRadius: 12, overflow: 'hidden', fontFamily: bold, fontSize: 11, paddingHorizontal: 7, paddingVertical: 3 },
+  empty: { minHeight: 499, paddingHorizontal: 20, justifyContent: 'center', gap: 12, alignItems: 'center' },
+  emptyIcon: { width: 84, height: 84, borderRadius: 42, backgroundColor: '#f1f5ff', alignItems: 'center', justifyContent: 'center' },
+  emptyHeading: { fontSize: 20, color: '#17181c', fontFamily: bold },
+  emptyCopy: { color: '#626978', fontFamily: regular, textAlign: 'center', fontSize: 14, maxWidth: 260, lineHeight: 21 },
+  primary: { backgroundColor: '#0051ba', paddingHorizontal: 20, minHeight: 48, borderRadius: 28, justifyContent: 'center', alignItems: 'center' },
+  primaryText: { fontFamily: bold, color: 'white', fontSize: 14 },
+  threadHeader: { marginTop: topInset, height: 52, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  iconButton: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
+  glyph: { width: 20, height: 20 },
+  pin: { minHeight: 100, height: '18.6%', maxHeight: 159, borderRadius: 16, borderWidth: 1, borderColor: '#e7e8ec', backgroundColor: 'white',
+    flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 20, marginBottom: 8, padding: 10 },
+  pinTitle: { fontFamily: bold, fontSize: 16, lineHeight: 21, color: '#17181c' },
+  status: { backgroundColor: '#f5f5f7', borderRadius: 14, paddingVertical: 5, paddingHorizontal: 9, overflow: 'hidden', color: '#535969', fontSize: 11, fontFamily: semibold },
+  active: { backgroundColor: '#e5f8ef', color: '#008459' },
+  banner: { marginHorizontal: 20, marginBottom: 6, borderWidth: 1, borderColor: '#e7e8ec', padding: 12, gap: 4, borderRadius: 14, backgroundColor: '#f5f5f7' },
+  centerButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center' }, link: { color: '#0051ba', fontFamily: bold, fontSize: 14 },
+  history: { paddingHorizontal: 40, paddingVertical: 12 },
+  sentWrap: { alignItems: 'flex-end', gap: 4, marginVertical: 5 }, receivedWrap: { alignItems: 'flex-start', gap: 4, marginVertical: 5 },
+  bubble: { borderRadius: 18, paddingVertical: 11, paddingHorizontal: 14, maxWidth: '84%' },
+  sentBubble: { backgroundColor: '#17181c', borderBottomRightRadius: 6 }, receivedBubble: { backgroundColor: '#f5f5f7', borderBottomLeftRadius: 6 },
+  sentText: { fontFamily: regular, fontSize: 13, lineHeight: 19, color: 'white' }, messageText: { fontFamily: regular, fontSize: 13, lineHeight: 19, color: '#17181c' },
+  dateRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 }, rule: { flex: 1, height: 1, backgroundColor: '#e7e8ec' },
+  error: { fontSize: 12, color: '#bd243a' }, errorLine: { color: '#b02036', paddingHorizontal: 20, paddingVertical: 5, fontSize: 13 },
+  composer: { paddingHorizontal: 20, paddingVertical: 12, backgroundColor: 'white', borderTopWidth: 1, borderColor: '#e7e8ec', flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  input: { flex: 1, minHeight: 50, maxHeight: 110, backgroundColor: '#f5f5f7', borderRadius: 25, color: '#17181c', fontFamily: regular, fontSize: 13, paddingHorizontal: 16, paddingVertical: 14 },
+  send: { width: 44, height: 44, borderRadius: 22, backgroundColor: '#f5f5f7', justifyContent: 'center', alignItems: 'center' },
+  sendReady: { backgroundColor: '#0051ba' },
+  overlay: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, justifyContent: 'flex-end' },
+  scrim: { position: 'absolute', width: '100%', height: '100%', backgroundColor: 'rgba(15,18,25,0.36)' },
+  sheet: { backgroundColor: 'white', borderTopLeftRadius: 28, borderTopRightRadius: 28, paddingHorizontal: 20, paddingBottom: 32, paddingTop: 9, gap: 8 },
+  handle: { width: 44, height: 5, alignSelf: 'center', borderRadius: 3, backgroundColor: '#e7e8ec', marginBottom: 10 },
+  sheetTitle: { fontFamily: bold, color: '#17181c', fontSize: 22, letterSpacing: -0.8 },
+  sheetBody: { fontFamily: regular, fontSize: 14, lineHeight: 21, color: '#626978', marginVertical: 10 },
+  sheetAction: { minHeight: 52, alignItems: 'center', justifyContent: 'center', borderRadius: 26, backgroundColor: '#f5f5f7' },
+  destructive: { backgroundColor: '#fff0f2' }, dangerText: { color: '#cf1835', fontFamily: bold, fontSize: 14 },
 });

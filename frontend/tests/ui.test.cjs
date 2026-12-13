@@ -22,23 +22,22 @@ const listing = {
 
 // React, application components, effects, and the API modules execute unchanged.
 // These hosts expose props and events but do not simulate native layout or touch.
-function harness(storedToken, clock, googleResults) {
+function harness(storedToken, clock) {
   const storage = new Map(storedToken ? [[sessionKey, storedToken]] : []);
   const requests = [];
   const replies = new Map();
   const pickerResults = [];
   const appStateListeners = new Set();
   const native = {
-    TurboModuleRegistry: { get: () => googleResults ? {} : null },
-    Alert: { alert: (_title, _message, buttons) => buttons.find(button => button.text === 'Link account').onPress() },
+    useWindowDimensions: () => ({ width: 402, height: 874, scale: 1, fontScale: 1 }),
     AppState: { currentState: 'active', addEventListener: (_, listener) => {
       appStateListeners.add(listener);
       return { remove: () => appStateListeners.delete(listener) };
     } },
     Platform: { OS: 'ios' }, StyleSheet: { create: value => value },
     ...Object.fromEntries(['ActivityIndicator', 'Button', 'Image', 'Pressable',
-      'SafeAreaView', 'KeyboardAvoidingView', 'ScrollView', 'Text', 'TextInput', 'View'].map(name => [name, name])),
-    FlatList: ({ data, renderItem, keyExtractor, ListEmptyComponent, onViewableItemsChanged }) => React.createElement('FlatList', { onViewableItemsChanged },
+      'SafeAreaView', 'Modal', 'KeyboardAvoidingView', 'ScrollView', 'Text', 'TextInput', 'View'].map(name => [name, name])),
+    FlatList: ({ data, renderItem, keyExtractor, ListEmptyComponent, ListHeaderComponent, onViewableItemsChanged }) => React.createElement('FlatList', { onViewableItemsChanged }, ListHeaderComponent,
       data.length ? data.map((item, index) => React.createElement(React.Fragment, { key: keyExtractor(item, index) }, renderItem({ item, index }))) : ListEmptyComponent),
   };
   const secureStore = {
@@ -54,12 +53,6 @@ function harness(storedToken, clock, googleResults) {
       react: React, 'react/jsx-runtime': require('react/jsx-runtime'), expo: { uuid: { v4: require('node:crypto').randomUUID } },
       'react-native': native, 'expo-status-bar': { StatusBar: 'StatusBar' },
       'expo-secure-store': secureStore,
-      '@react-native-google-signin/google-signin': {
-        GoogleSigninButton: Object.assign(props => React.createElement('Pressable', props),
-          { Size: { Wide: 1 }, Color: { Light: 'light' } }),
-        GoogleSignin: { configure() {}, hasPlayServices: async () => true, hasPreviousSignIn: () => false,
-          signIn: async () => googleResults.shift() },
-      },
       'expo-image': { Image: 'Image' },
       '@expo-google-fonts/plus-jakarta-sans': { useFonts: () => [true] },
       'expo-file-system': {
@@ -83,8 +76,6 @@ function harness(storedToken, clock, googleResults) {
     },
     globals: {
       setInterval, clearInterval,
-      ...(googleResults && { process: { env: { EXPO_PUBLIC_API_URL: 'https://marketplace.test',
-        EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: 'test-web', EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: 'test-ios' } } }),
       ...(clock ? { Date: class extends Date { static now() { return clock.now; } },
         setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout } : {}),
       Blob, TextEncoder,
@@ -196,32 +187,28 @@ function manualClock() {
   return clock;
 }
 
-test('Google cancellation stays on the form and a successful choice exchanges only the code', async t => {
-  const h = harness(null, null, [{ type: 'cancelled' }, { type: 'success', data: {
-    serverAuthCode: 'single-use', idToken: 'provider-token', user: { email: user.email },
-  } }]);
+test('email and password are the only sign-in method and the password keyboard submits the form', async t => {
+  const h = harness();
   const ui = await mount(t, h.App);
   await press(ui, 'Student login / register');
-  await press(ui, 'Sign in with Google');
-  assert.equal(h.requests.filter(r => r.url.endsWith('/google')).length, 0);
-  h.reply('google', 200, { token, user: { ...user, googleLinked: true } });
-  await press(ui, 'Sign in with Google');
-  assert.deepEqual(JSON.parse(h.requests.find(r => r.url.endsWith('/google')).body), { code: 'single-use' });
-  assert.equal(h.storage.get(sessionKey), token);
-  assert.ok(hasText(ui, 'Google account linked'));
-});
-
-test('a signed-in student links a personal Google identity to the existing marketplace session', async t => {
-  const h = harness(token, null, [{ type: 'success', data: { serverAuthCode: 'link-code', user: { email: 'person@gmail.com' } } }]);
-  h.reply('me', 200, user);
-  const ui = await mount(t, h.App);
-  h.reply('google/link', 200, { ...user, googleLinked: true });
-  await press(ui, 'Link Google account');
-  const link = h.requests.find(r => r.url.endsWith('/google/link'));
-  assert.equal(link.headers.get('Authorization'), `Bearer ${token}`);
-  assert.deepEqual(JSON.parse(link.body), { code: 'link-code' });
-  assert.equal(h.storage.get(sessionKey), token);
-  assert.ok(hasText(ui, 'Google account linked'));
+  const fieldsAndActions = ui.container.queryAll(node => node.type === 'TextInput' || node.type === 'Pressable');
+  const labels = fieldsAndActions.map(node => node.props.accessibilityLabel ?? text(node));
+  assert.ok(labels.every(label => !/Google|Single Sign-On/i.test(label)));
+  assert.deepEqual(labels.filter(label => ['KU email', 'Password', 'Log In'].includes(label)),
+    ['KU email', 'Password', 'Log In']);
+  await fill(ui, 'KU email', user.email);
+  await fill(ui, 'Password', 'test-password');
+  const passwordField = () => ui.container.queryAll(node => node.type === 'TextInput' && node.props.accessibilityLabel === 'Password')[0];
+  assert.equal(passwordField().props.secureTextEntry, true);
+  await press(ui, 'Show password');
+  assert.equal(passwordField().props.secureTextEntry, false);
+  await press(ui, 'Hide password');
+  assert.equal(passwordField().props.secureTextEntry, true);
+  h.reply('login', 200, { token, user });
+  await act(async () => { await passwordField().props.onSubmitEditing(); });
+  await press(ui,'Profile');
+  assert.ok(hasText(ui, 'Signed in as Test Student'));
+  assert.deepEqual(h.requests.filter(r => r.url.includes('/auth/')).map(r => new URL(r.url).pathname), ['/api/v1/auth/login']);
 });
 
 test('public browsing stays available and login/logout preserve the marketplace search', async t => {
@@ -234,9 +221,12 @@ test('public browsing stays available and login/logout preserve the marketplace 
   await fill(ui, 'KU email', user.email);
   await fill(ui, 'Password', 'long-password');
   h.reply('login', 200, { token, user });
-  await press(ui, 'Log in');
+  await press(ui, 'Log In');
+  await press(ui,'Profile');
   assert.ok(hasText(ui, `Signed in as ${user.displayName}`));
+  await press(ui,'Browse');
   assert.equal(inputValue(ui, 'Search listings'), 'desk');
+  await press(ui,'Profile');
   assert.equal(h.storage.get(sessionKey), token);
   h.reply('logout', 204);
   await press(ui, 'Log out');
@@ -286,8 +276,8 @@ test('opening a blocked thread retains history and marks only visible incoming s
     { ...incoming, sequence: 42, senderId: user.id, recipientId: 'peer', body: 'Outgoing' }];
   const route = '/api/v1/conversations/thread-1/messages';
   h.reply(route, 200, { ...conversation, items, hasOlder: false, hasNewer: false });
-  await press(ui, 'Study deskPeer2 unreadRead-only');
-  assert.ok(hasText(ui, 'This conversation is read-only.'));
+  await press(ui, 'Conversation with Peer about Study desk');
+  assert.ok(hasText(ui, 'You blocked this user'));
   assert.equal(ui.container.queryAll(n => n.type === 'TextInput').length, 0);
   const read = '/api/v1/conversations/thread-1/read';
   assert.equal(h.requests.filter(r => r.url.endsWith(read)).length, 0);
@@ -336,7 +326,7 @@ test('a pending read preserves rapidly scrolled messages, retries failures and s
   h.reply('/api/v1/conversations', 200, [thread]);
   await press(ui, 'Messages');
   h.reply(route, 200, { ...page, items: messages });
-  await press(ui, 'Study deskPeer');
+  await press(ui, 'Conversation with Peer about Study desk');
   const view = items => ui.container.queryAll(n => n.type === 'FlatList')[0].props
     .onViewableItemsChanged({ viewableItems: items.map(item => ({ item, isViewable: true })) });
   const finishFirst = h.defer(read);
@@ -368,7 +358,7 @@ test('displayed receipts drain after leaving a thread and a stale receipt cannot
   h.reply('/api/v1/conversations', 200, [thread]);
   await press(ui, 'Messages');
   h.reply('/api/v1/conversations/thread-1/messages', 200, { ...thread, items, hasNewer: false, hasOlder: false });
-  await press(ui, 'Study deskPeer');
+  await press(ui, 'Conversation with Peer about Study desk');
   const read = '/api/v1/conversations/thread-1/read';
   const first = h.defer(read), second = h.defer(read);
   const view = ui.container.queryAll(n => n.type === 'FlatList')[0].props.onViewableItemsChanged;
@@ -381,15 +371,16 @@ test('displayed receipts drain after leaving a thread and a stale receipt cannot
   const reads = h.requests.filter(r => r.url.endsWith(read));
   assert.deepEqual(reads.map(r => JSON.parse(r.body).sequences), [[11], [12]]);
   assert.ok(reads.every(r => r.headers.get('Authorization') === 'Bearer ' + token));
-  await press(ui, 'Back to marketplace');
+  await press(ui, 'Profile');
   h.reply('logout', 204);
   await press(ui, 'Log out');
   await press(ui, 'Student login / register');
   await fill(ui, 'KU email', 'second@ku.edu');
   await fill(ui, 'Password', 'long-password');
   h.reply('login', 200, { token: 'C'.repeat(72), user: { ...user, id: 'different-id', email: 'second@ku.edu', displayName: 'Second' } });
-  await press(ui, 'Log in');
+  await press(ui, 'Log In');
   await act(async () => second(401, { reason: 'Session expired' }));
+  await press(ui,'Profile');
   assert.ok(hasText(ui, 'Signed in as Second'));
   assert.equal(h.requests.filter(r => r.url.endsWith(read)).length, 2);
 });
@@ -398,7 +389,7 @@ test('registration validates KU email, matching passwords, and UTF-8 bytes befor
   const h = harness();
   let loggedIn = false;
   const ui = await mount(t, h.AuthScreen, { onLogin: () => { loggedIn = true; }, onBack() {} });
-  await press(ui, 'New here? Create an account');
+  await press(ui, 'Sign up');
   await fill(ui, 'Display name', user.displayName);
   await fill(ui, 'KU email', 'student@example.com');
   await fill(ui, 'Password', 'long-password');
@@ -422,7 +413,7 @@ test('registration validates KU email, matching passwords, and UTF-8 bytes befor
   await fill(ui, 'Confirm password', accepted);
   h.reply('register', 200, { message: 'Check your KU email for a verification link before logging in.' });
   await press(ui, 'Register');
-  assert.ok(hasText(ui, 'KU student login'));
+  assert.ok(hasText(ui, 'Welcome back!'));
   assert.ok(hasText(ui, 'Check your KU email for a verification link before logging in.'));
   assert.equal(inputValue(ui, 'Password'), '');
   assert.equal(inputValue(ui, 'Confirm password'), undefined);
@@ -439,9 +430,9 @@ test('an unverified login stays on the form and displays the backend explanation
   await fill(ui, 'KU email', user.email);
   await fill(ui, 'Password', 'long-password');
   h.reply('login', 403, { reason: 'Verify your KU email before logging in.' });
-  await press(ui, 'Log in');
+  await press(ui, 'Log In');
   assert.ok(hasText(ui, 'Verify your KU email before logging in.'));
-  assert.ok(control(ui, 'Log in'));
+  assert.ok(control(ui, 'Log In'));
   assert.equal(h.storage.size, 0);
 });
 
@@ -452,10 +443,11 @@ test('a newly mounted app restores the persisted session through the profile rou
   await fill(first, 'KU email', user.email);
   await fill(first, 'Password', 'long-password');
   h.reply('login', 200, { token, user });
-  await press(first, 'Log in');
+  await press(first, 'Log In');
   await act(async () => { first.unmount(); });
   h.reply('me', 200, user);
   const restored = await mount(t, h.App);
+  await press(restored,'Profile');
   assert.ok(hasText(restored, `Signed in as ${user.displayName}`));
   const profile = h.requests.find(request => request.url.endsWith('/auth/me'));
   assert.equal(profile.headers.get('Authorization'), `Bearer ${token}`);
@@ -471,7 +463,9 @@ test('offline restoration keeps the token, allows browsing, and offers a working
   await fill(ui, 'Search listings', 'desk');
   h.reply('me', 200, user);
   await press(ui, 'Retry session');
+  await press(ui,'Profile');
   assert.ok(hasText(ui, `Signed in as ${user.displayName}`));
+  await press(ui,'Browse');
   assert.equal(inputValue(ui, 'Search listings'), 'desk');
   assert.equal(hasText(ui, 'Could not restore your session.'), false);
 });
@@ -480,6 +474,7 @@ test('failed logout keeps the account visible until a successful revocation retr
   const h = harness(token);
   h.reply('me', 200, user);
   const ui = await mount(t, h.App);
+  await press(ui,'Profile');
   h.offline('logout');
   await press(ui, 'Log out');
   assert.ok(hasText(ui, `Signed in as ${user.displayName}`));
@@ -498,9 +493,9 @@ test('an in-flight account request disables navigation, mode changes, and creden
   await fill(ui, 'KU email', user.email);
   await fill(ui, 'Password', 'long-password');
   const complete = h.defer('login');
-  await press(ui, 'Log in');
+  await press(ui, 'Log In');
   assert.equal(control(ui, 'Back to marketplace').props.disabled, true);
-  assert.equal(control(ui, 'New here? Create an account').props.disabled, true);
+  assert.equal(control(ui, 'Sign up').props.disabled, true);
   assert.ok(ui.container.queryAll(node => node.type === 'TextInput').every(node => node.props.editable === false));
   assert.equal(ui.container.queryAll(node => node.type === 'ActivityIndicator').length, 1);
   assert.equal(backCount, 0);
@@ -524,11 +519,11 @@ test('photo selection preserves order, handles library errors, and sends the ses
     { uri: 'file:///first.png', mimeType: 'image/png', fileSize: 100 },
     { uri: 'file:///first.png', mimeType: 'image/png', fileSize: 100 },
     { uri: 'file:///second.jpg', mimeType: 'image/jpeg', fileSize: 100 },
-    { uri: 'file:///oversized.jpg', mimeType: 'image/jpeg', fileSize: 8 * 1024 * 1024 + 1 },
+    { uri: 'file:///oversized.jpg', mimeType: 'image/jpeg', fileSize: 5 * 1024 * 1024 + 1 },
   ] });
   await press(ui, 'Add photos');
   assert.ok(hasText(ui, '2/5'));
-  assert.ok(hasText(ui, 'Photos larger than 8 MB were skipped.'));
+  assert.ok(hasText(ui, 'Photos larger than 5 MiB were skipped.'));
   await press(ui, 'Photo 2, make primary');
   assert.equal(control(ui, 'Primary photo').children[0].props.source.uri, 'file:///second.jpg');
   h.reply(`/api/v1/listings/${listing.id}/photos`, 422, { fieldErrors: { photos: 'Photo is corrupt.' } });
@@ -720,8 +715,8 @@ test('My listings restricts photo actions to active items and offers login after
   await press(ui, 'Back to marketplace');
   h.reply('/api/v1/me/listings', 401, { reason: 'Authentication required.' });
   await press(ui, 'My listings');
-  await press(ui, 'Log in again');
-  assert.ok(control(ui, 'Log in'));
+  await press(ui, 'Log In');
+  assert.ok(control(ui, 'Log In'));
 });
 
 
@@ -745,7 +740,7 @@ test('editing is populated, validates all fields, and cancel sends no save', asy
   assert.ok(control(ui, 'Good (selected)'));
   for (const field of ['Title', 'Description', 'Category']) await fill(ui, field, ' ');
   await fill(ui, 'Price in dollars', '0');
-  await press(ui, 'Save changes');
+  assert.equal(control(ui,'Save changes').props.disabled, true);
   for (const message of ['Title is required.', 'Description is required.', 'Category is required.', 'Price must be between']) {
     assert.ok(hasText(ui, message));
   }
@@ -805,10 +800,11 @@ test('inactive reloads prevent editing and session expiry returns to login', asy
   h.reply(`/api/v1/me/listings/${listing.id}`, 200, { status: 'sold', listing, revision: 'v2' });
   await press(ui, 'Reload listing');
   assert.ok(hasText(ui, 'sold and cannot be edited'));
-  assert.equal(ui.container.queryAll(n => n.type === 'TextInput').length, 0);
+  assert.ok(ui.container.queryAll(n => n.type === 'TextInput').every(n=>n.props.editable === false));
+  assert.equal(control(ui,'Save changes').props.disabled,true);
   h.reply(`/api/v1/me/listings/${listing.id}`, 401, { reason: 'Authentication required.' });
   await press(ui, 'Reload listing');
-  assert.ok(control(ui, 'Log in'));
+  assert.ok(control(ui, 'Log In'));
 });
 
 
@@ -832,7 +828,10 @@ test('mark sold confirms before sending, disables duplicate requests, and keeps 
   assert.equal(control(ui, 'Confirm mark sold').props.disabled, true);
   assert.equal(control(ui, 'Back to marketplace').props.disabled, true);
   await act(async () => finish(200, { status: 'sold', listing, revision: 'sold-v2' }));
-  assert.ok(hasText(ui, 'Listing marked as sold.'));
+  const [notice] = ui.container.queryAll(n => n.type === 'Text' && text(n) === 'Listing marked as sold.');
+  assert.ok(notice);
+  assert.notEqual(notice.props.accessibilityRole, 'status');
+  assert.equal(notice.props.accessibilityLiveRegion, 'polite');
   assert.ok(hasText(ui, listing.title));
   assert.ok(hasText(ui, 'No longer visible to buyers'));
   assert.equal(ui.container.queryAll(n => n.props?.accessibilityLabel === `Edit ${listing.title}`).length, 0);
@@ -872,13 +871,16 @@ test('stale status actions require reload and expired sessions return to login',
   await press(ui, `Mark sold ${listing.title}`);
   h.reply(`/api/v1/listings/${listing.id}/sold`, 401, { reason: 'Authentication required.' });
   await press(ui, 'Confirm mark sold');
-  assert.ok(control(ui, 'Log in'));
+  assert.ok(control(ui, 'Log In'));
 });
 
 test('resend verification validates email and counts down the server cooldown for each address', async t => {
   const clock = manualClock();
   const h = harness(undefined, clock);
   const ui = await mount(t, h.AuthScreen, { onLogin() {}, onBack() {} });
+  await press(ui, 'Forgot Password ?');
+  assert.ok(hasText(ui, 'Password reset is unavailable.'));
+  assert.equal(h.requests.length, 0);
   await fill(ui, 'KU email', 'student@example.com');
   await press(ui, 'Resend verification email');
   assert.ok(hasText(ui, 'Use your @ku.edu email address.'));
@@ -911,12 +913,12 @@ test('an unverified student can resend; duplicate requests and navigation are bl
   await fill(ui, 'KU email', user.email);
   await fill(ui, 'Password', 'long-password');
   h.reply('login', 403, { reason: 'Verify your KU email before logging in.' });
-  await press(ui, 'Log in');
+  await press(ui, 'Log In');
   const finish = h.defer('resend-verification');
   const resend = control(ui, 'Resend verification email');
   await act(async () => { resend.props.onPress(); resend.props.onPress(); });
   assert.equal(h.requests.filter(request => request.url.endsWith('/resend-verification')).length, 1);
-  for (const label of ['Resend verification email', 'Back to marketplace', 'New here? Create an account']) {
+  for (const label of ['Resend verification email', 'Back to marketplace', 'Sign up']) {
     assert.equal(control(ui, label).props.disabled, true);
   }
   assert.ok(ui.container.queryAll(node => node.type === 'TextInput').every(node => node.props.editable === false));
@@ -952,13 +954,13 @@ test('marketplace filters combine with the keyword, reject a bad range, and clea
   const sent = h.requests.length;
   await press(ui, 'Filters');
   await fill(ui, 'Minimum price', '30');
-  await press(ui, 'Apply filters');
+  assert.equal(control(ui, 'Apply filters').props.disabled, true);
   assert.equal(h.requests.length, sent);
-  assert.ok(hasText(ui, 'Minimum price must not be greater than the maximum.'));
+  assert.ok(hasText(ui, "Minimum can't be higher than maximum"));
 
   // A price that is not a number is refused the same way.
   await fill(ui, 'Minimum price', 'ten');
-  await press(ui, 'Apply filters');
+  assert.equal(control(ui, 'Apply filters').props.disabled, true);
   assert.equal(h.requests.length, sent);
   assert.ok(hasText(ui, 'Enter prices like 10 or 10.50.'));
 
@@ -985,6 +987,7 @@ test('sorting changes the feed order and keeps the keyword and filters', async t
   const ui = await mount(t, h.App);
   await fill(ui, 'Search listings', 'desk');
 
+  await press(ui, 'Sort');
   await press(ui, 'Lowest price');
   assert.match(h.requests.at(-1).url, /sort=price_asc/);
   assert.match(h.requests.at(-1).url, /[?&]q=desk/);
@@ -995,10 +998,12 @@ test('sorting changes the feed order and keeps the keyword and filters', async t
   assert.match(h.requests.at(-1).url, /sort=price_asc/);
   assert.match(h.requests.at(-1).url, /category=Textbooks/);
 
+  await press(ui, 'Sort');
   await press(ui, 'Highest price');
   assert.match(h.requests.at(-1).url, /sort=price_desc/);
 
   // Newest is the default, so it must not be sent as an explicit parameter.
+  await press(ui, 'Sort');
   await press(ui, 'Newest');
   const newest = h.requests.at(-1).url;
   assert.doesNotMatch(newest, /sort=/);

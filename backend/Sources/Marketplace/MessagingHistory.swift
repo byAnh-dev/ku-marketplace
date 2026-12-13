@@ -11,6 +11,9 @@ private struct InboxConversation: Content {
     let peerDisplayName: String
     let isBuyer: Bool
     var latestMessage: String?
+    let latestAt: Date?
+    let priceCents: Int
+    let thumbnail: String?
     let blockedByMe: Bool
     let canMessage: Bool
 }
@@ -54,6 +57,9 @@ func registerMessagingHistory(_ secured: RoutesBuilder) {
                    l.status AS listingStatus,
                    peer.display_name AS peerDisplayName,
                    latest.body AS latestMessage,
+                   latest.created_at AS latestAt,
+                   l.price_cents AS priceCents,
+                   json_extract(l.photo_urls, '$[0]') AS thumbnail,
                    (c.buyer_id = \(bind: actor)) AS isBuyer,
                    (outgoing.blocker_id IS NOT NULL) AS blockedByMe,
                    (

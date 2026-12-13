@@ -214,7 +214,8 @@ Google-verified KU address and the `ku.edu` hosted domain. A matching email on a
 existing account requires explicit linking. With a verified bearer session,
 `POST /api/v1/auth/google/link` accepts a fresh code and returns the updated user.
 The `googleLinked` flag is included in login and profile responses.
-See the [Google OAuth configuration](../README.md#google-sign-in-on-ios-and-android).
+These endpoints require the server environment variables `GOOGLE_WEB_CLIENT_ID` and
+`GOOGLE_WEB_CLIENT_SECRET`. The mobile app uses KU email and password.
 
 Resend takes `{ "email": "student@ku.edu" }` without a session or password.
 An accepted request returns `200` with a generic `message` and

@@ -1,10 +1,22 @@
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 import { apiBase } from './api';
 
 const sessionKey = 'ku_marketplace_session';
-export type PublicUser = { id: string; displayName: string; email: string; verified: boolean; googleLinked?: boolean };
+// Browsers have no native keychain. Keep the web credential only in this page.
+let webToken: string | null = null;
+const credentials = Platform.OS === 'web' ? {
+  async getItemAsync(_key: string) { return webToken; },
+  async setItemAsync(_key: string, token: string) { webToken = token; },
+  async deleteItemAsync(_key: string) { webToken = null; },
+} : SecureStore;
+export type PublicUser = { id: string; displayName: string; email: string; verified: boolean };
 export type Session = { token: string; user: PublicUser };
 type AccountResponse = { ok: boolean; status: number; data: unknown };
+
+export class AccountRequestError extends Error {
+  constructor(readonly status: number, message: string) { super(message); }
+}
 
 async function request(path: string, body?: object, token?: string): Promise<AccountResponse> {
   const controller = new AbortController();
@@ -34,7 +46,7 @@ async function request(path: string, body?: object, token?: string): Promise<Acc
 function requireSuccess(response: AccountResponse): void {
   if (response.ok) return;
   const data = response.data as { reason?: unknown } | null;
-  throw new Error(typeof data?.reason === 'string' ? data.reason : `Account request failed (${response.status}).`);
+  throw new AccountRequestError(response.status, typeof data?.reason === 'string' ? data.reason : `Account request failed (${response.status}).`);
 }
 
 function verifiedUser(data: unknown): PublicUser {
@@ -68,26 +80,13 @@ export async function resendVerification(email: string): Promise<{ message: stri
 }
 
 export async function login(email: string, password: string): Promise<Session> {
-  return saveLogin(await request('login', { email, password }));
-}
-
-export async function googleLogin(code: string): Promise<Session> {
-  return saveLogin(await request('google', { code }));
-}
-
-export async function linkGoogleAccount(code: string, token: string): Promise<PublicUser> {
-  const response = await request('google/link', { code }, token);
-  requireSuccess(response);
-  return verifiedUser(response.data);
-}
-
-async function saveLogin(response: AccountResponse): Promise<Session> {
+  const response = await request('login', { email, password });
   requireSuccess(response);
   const data = response.data as Partial<Session> | null;
   if (typeof data?.token !== 'string' || !data.token) throw new Error('The account service returned an invalid session.');
   const session = { token: data.token, user: verifiedUser(data.user) };
   try {
-    await SecureStore.setItemAsync(sessionKey, session.token);
+    await credentials.setItemAsync(sessionKey, session.token);
   } catch {
     // Revoke the new credential if the device cannot retain it.
     await request('logout', {}, session.token).catch(() => {});
@@ -97,11 +96,11 @@ async function saveLogin(response: AccountResponse): Promise<Session> {
 }
 
 export async function restoreSession(): Promise<Session | null> {
-  const token = await SecureStore.getItemAsync(sessionKey);
+  const token = await credentials.getItemAsync(sessionKey);
   if (!token) return null;
   const response = await request('me', undefined, token);
   if (response.status === 401 || response.status === 403) {
-    await SecureStore.deleteItemAsync(sessionKey);
+    await credentials.deleteItemAsync(sessionKey);
     return null;
   }
   // Retain the token on temporary failures so the user can retry restoration.
@@ -113,5 +112,5 @@ export async function logout(token: string): Promise<void> {
   const response = await request('logout', {}, token);
   // An expired or already revoked session is also safe to remove locally.
   if (response.status !== 401 && response.status !== 403) requireSuccess(response);
-  await SecureStore.deleteItemAsync(sessionKey);
+  await credentials.deleteItemAsync(sessionKey);
 }

@@ -1,21 +1,44 @@
-import { useEffect, useRef, useState } from 'react';
+import { cloneElement, useEffect, useRef, useState, type ComponentProps, type ReactElement } from 'react';
 import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { File } from 'expo-file-system';
-import { ApiError, createListing, CreateListingBody, Listing, myListings, OwnedListing, editListing, ownedListing, PickedPhoto } from './api';
+import {
+  ApiError,
+  createListing,
+  CreateListingBody,
+  Listing,
+  myListings,
+  OwnedListing,
+  editListing,
+  ownedListing,
+  PickedPhoto,
+} from './api';
 import { AddPhotos, PhotoPicker } from './PhotoPicker';
 import { EditListingForm } from './EditListingForm';
 import { OwnedListingCard } from './OwnedListingCard';
+import { Action, Chip, Icon, Sheet, TabBar, type Tab, asMoney, u } from './MarketUI';
+import { MarketplaceStateScreen } from './MarketplaceStateScreen';
+import { Image } from 'react-native';
+import { photoThumbnailURL } from './api';
 import { listingConditions } from './listingChoices';
 
 type Props = {
-  token: string; onBack: () => void; onOpen: (listing: Listing) => void;
-  onViewOwned: (id: string) => void; onSessionExpired: () => void;
+  token: string;
+  displayName: string;
+  footer: ReactElement<ComponentProps<typeof TabBar>>;
+  onBack: () => void;
+  onOpen: (listing: Listing) => void;
+  onViewOwned: (id: string) => void;
+  onSessionExpired: () => void;
 };
-type LoadState = { phase: 'loading' } | { phase: 'ready'; rows: OwnedListing[] } | { phase: 'error'; message: string; expired: boolean };
+type LoadState =
+  | { phase: 'loading' }
+  | { phase: 'ready'; rows: OwnedListing[] }
+  | { phase: 'error'; message: string; expired: boolean };
 
-export function MyListings({ token, onBack, onOpen, onViewOwned, onSessionExpired }: Props) {
+export function MyListings({ token, displayName, footer, onBack, onOpen, onViewOwned, onSessionExpired }: Props) {
   const [state, setState] = useState<LoadState>({ phase: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [section, setSection] = useState('All');
   const [managing, setManaging] = useState(false);
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
@@ -24,79 +47,244 @@ export function MyListings({ token, onBack, onOpen, onViewOwned, onSessionExpire
   useEffect(() => {
     const controller = new AbortController();
     setState({ phase: 'loading' });
-    myListings(token, controller.signal).then(rows => {
-      if (!controller.signal.aborted) setState({ phase: 'ready', rows });
-    }).catch(error => {
-      if (controller.signal.aborted) return;
-      setState({ phase: 'error', message: error instanceof Error ? error.message : 'Could not load your listings.',
-        expired: error instanceof ApiError && error.status === 401 });
-    });
+    myListings(token, controller.signal)
+      .then((rows) => {
+        if (!controller.signal.aborted) setState({ phase: 'ready', rows });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiError && error.status === 401) {
+          onSessionExpired();
+          return;
+        }
+        setState({
+          phase: 'error',
+          message: error instanceof Error ? error.message : 'Could not load your listings.',
+          expired: error instanceof ApiError && error.status === 401,
+        });
+      });
     return () => controller.abort();
   }, [token, attempt]);
 
   function backToList() {
-    setSelected(null); setEditing(null); setCreating(false); setAttempt(n => n + 1);
+    setSelected(null);
+    setEditing(null);
+    setCreating(false);
+    setAttempt((n) => n + 1);
   }
 
-  if (editing) return <EditListing listingId={editing} token={token} onBack={backToList} onSaved={backToList} onSessionExpired={onSessionExpired} />;
-  if (selected) return <AddPhotos listingId={selected.id} token={token} onBack={backToList}
-    onSessionExpired={onSessionExpired} onDone={onOpen} />;
-  if (creating) return <ListingForm token={token} onBack={backToList} onSessionExpired={onSessionExpired}
-    onSaved={onOpen} />;
+  if (editing)
+    return (
+      <EditListing
+        listingId={editing}
+        token={token}
+        onBack={backToList}
+        onSaved={backToList}
+        onSessionExpired={onSessionExpired}
+      />
+    );
+  if (selected)
+    return (
+      <AddPhotos
+        listingId={selected.id}
+        token={token}
+        onBack={backToList}
+        onSessionExpired={onSessionExpired}
+        onDone={onOpen}
+      />
+    );
+  if (creating)
+    return (
+      <ListingForm
+        token={token}
+        onBack={backToList}
+        onSessionExpired={onSessionExpired}
+        onSaved={onOpen}
+        footer={footer}
+      />
+    );
 
-  return <ScrollView style={{ backgroundColor: '#f9f9ff' }} contentContainerStyle={s.page}>
-    <Button title="Back to marketplace" disabled={managing} onPress={onBack} />
-    <Text style={s.heading}>My listings</Text>
-    <Button title="Create listing" disabled={managing} onPress={() => setCreating(true)} />
-    {!!notice && <Text accessibilityRole="status" style={s.body}>{notice}</Text>}
-    {state.phase === 'loading' ? <ActivityIndicator accessibilityLabel="Loading my listings" /> :
-      state.phase === 'error' ? <View style={s.card}>
-        <Text accessibilityRole="alert" style={s.error}>{state.message}</Text>
-        <Button title="Retry my listings" onPress={() => setAttempt(n => n + 1)} />
-        {state.expired && <Button title="Log in again" onPress={onSessionExpired} />}
-      </View> : state.rows.length === 0 ? <Text style={s.body}>You have no listings yet.</Text> :
-        state.rows.map(item => <OwnedListingCard key={item.listing.id} item={item} token={token} disabled={managing}
-          onEdit={() => setEditing(item.listing.id)} onOpen={() => onViewOwned(item.listing.id)} onPhotos={() => setSelected(item.listing)}
-          onBusy={setManaging} onSessionExpired={onSessionExpired} onReload={() => { setNotice(''); setAttempt(n => n + 1); }}
-          onChanged={updated => {
-            setState(current => current.phase === 'ready' ? { phase: 'ready', rows: updated.status === 'deleted'
-              ? current.rows.filter(row => row.listing.id !== updated.listing.id)
-              : current.rows.map(row => row.listing.id === updated.listing.id ? updated : row) } : current);
-            setNotice(updated.status === 'deleted' ? 'Listing deleted.' : 'Listing marked as sold.');
-          }} />)}
-  </ScrollView>;
+  const rows = state.phase === 'ready' ? state.rows : [];
+  const active = rows.filter((r) => r.status === 'active'),
+    sold = rows.filter((r) => r.status === 'sold');
+  const shown = section === 'Active' ? active : section === 'Sold' ? sold : rows;
+  if (state.phase === 'error' && !state.expired)
+    return <MarketplaceStateScreen kind="error" onAction={() => setAttempt((n) => n + 1)} />;
+  if (state.phase === 'error' && state.expired)
+    return <MarketplaceStateScreen kind="expired" onAction={onSessionExpired} />;
+  return (
+    <>
+      <ScrollView contentContainerStyle={[u.page, { paddingTop: 82, gap: 20 }]}>
+        <View style={u.between}>
+          <View>
+            <Text accessibilityRole="header" style={u.heading}>
+              Seller Studio
+            </Text>
+            <Text style={u.small}>Manage your campus listings</Text>
+          </View>
+          <Action
+            label="Create listing"
+            title="+ New"
+            kind="primary"
+            disabled={managing}
+            onPress={() => setCreating(true)}
+          />
+        </View>
+        <View style={[u.card, { padding: 16, gap: 16 }]}>
+          <View style={u.row}>
+            <Icon name="Profile" size={38} />
+            <View style={{ flex: 1 }}>
+              <Text style={u.title}>{displayName}</Text>
+              <Text style={u.small}>Campus seller</Text>
+            </View>
+            <Text style={u.small}>KU verified</Text>
+          </View>
+          <View style={u.row}>
+            {[
+              ['Live', active.length],
+              ['Listed Value', asMoney(active.reduce((n, r) => n + r.listing.priceCents, 0))],
+              ['Completed', sold.length],
+            ].map(([k, v]) => (
+              <View key={k} style={[u.card, { flex: 1, padding: 9 }]}>
+                <Text style={u.small}>{k}</Text>
+                <Text style={u.title}>{state.phase === 'ready' ? v : '—'}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+        <View style={u.wrap}>
+          {['All', 'Active', 'Sold'].map((v) => (
+            <Chip
+              key={v}
+              label={v + ' listings'}
+              title={v}
+              selected={section === v}
+              disabled={managing}
+              onPress={() => setSection(v)}
+            />
+          ))}
+        </View>
+        {!!notice && (
+          <Text accessibilityLiveRegion="polite" style={u.body}>
+            {notice}
+          </Text>
+        )}
+        {state.phase === 'loading' ? (
+          <ActivityIndicator accessibilityLabel="Loading my listings" />
+        ) : shown.length === 0 ? (
+          <Text style={u.body}>You have no listings yet.</Text>
+        ) : (
+          shown.map((item) => (
+            <OwnedListingCard
+              key={item.listing.id}
+              item={item}
+              token={token}
+              disabled={managing}
+              onEdit={() => setEditing(item.listing.id)}
+              onOpen={() => onViewOwned(item.listing.id)}
+              onPhotos={() => setSelected(item.listing)}
+              onBusy={setManaging}
+              onSessionExpired={onSessionExpired}
+              onReload={() => {
+                setNotice('');
+                setAttempt((n) => n + 1);
+              }}
+              onChanged={(updated) => {
+                setState((current) =>
+                  current.phase === 'ready'
+                    ? {
+                        phase: 'ready',
+                        rows:
+                          updated.status === 'deleted'
+                            ? current.rows.filter((row) => row.listing.id !== updated.listing.id)
+                            : current.rows.map((row) => (row.listing.id === updated.listing.id ? updated : row)),
+                      }
+                    : current,
+                );
+                setNotice(updated.status === 'deleted' ? 'Listing deleted.' : 'Listing marked as sold.');
+              }}
+            />
+          ))
+        )}
+        <View style={u.card}>
+          <Text style={u.title}>Safe exchange zones</Text>
+          <Text style={u.small}>Meet buyers in a public campus location.</Text>
+        </View>
+        <Action label="Back to marketplace" kind="quiet" disabled={managing} onPress={onBack} />
+      </ScrollView>
+      {footer}
+    </>
+  );
 }
 
-function EditListing({ listingId, token, onBack, onSaved, onSessionExpired }: {
-  listingId: string; token: string; onBack: () => void; onSaved: () => void; onSessionExpired: () => void;
+function EditListing({
+  listingId,
+  token,
+  onBack,
+  onSaved,
+  onSessionExpired,
+}: {
+  listingId: string;
+  token: string;
+  onBack: () => void;
+  onSaved: () => void;
+  onSessionExpired: () => void;
 }) {
   const [item, setItem] = useState<OwnedListing | null>(null);
   const [error, setError] = useState('');
+  const [forbidden, setForbidden] = useState(false);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true); setError(''); setItem(null);
-    ownedListing(listingId, token, controller.signal).then(value => {
-      if (!controller.signal.aborted) setItem(value);
-    }).catch(failure => {
-      if (controller.signal.aborted) return;
-      if (failure instanceof ApiError && failure.status === 401) onSessionExpired();
-      setError(failure instanceof Error ? failure.message : 'Could not load the listing.');
-    }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    setLoading(true);
+    setError('');
+    setItem(null);
+    ownedListing(listingId, token, controller.signal)
+      .then((value) => {
+        if (!controller.signal.aborted) setItem(value);
+      })
+      .catch((failure) => {
+        if (controller.signal.aborted) return;
+        if (failure instanceof ApiError && failure.status === 401) onSessionExpired();
+        if (failure instanceof ApiError && failure.status === 403) setForbidden(true);
+        setError(failure instanceof Error ? failure.message : 'Could not load the listing.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
     return () => controller.abort();
   }, [listingId, token, attempt]);
-  const reload = () => setAttempt(n => n + 1);
-  if (!loading && item?.status === 'active') return <ListingForm key={attempt} token={token} initial={item}
-    onBack={onBack} onSaved={onSaved} onSessionExpired={onSessionExpired} onReload={reload} />;
-  return <ScrollView contentContainerStyle={s.page}>
-    <Button title="Cancel" onPress={onBack} />
-    <Text style={s.heading}>Edit listing</Text>
-    {loading ? <ActivityIndicator accessibilityLabel="Loading listing" /> : <>
-      <Text accessibilityRole="alert" style={s.error}>{error || `This listing is ${item?.status} and cannot be edited.`}</Text>
-      <Button title="Reload listing" onPress={reload} />
-    </>}
-  </ScrollView>;
+  const reload = () => setAttempt((n) => n + 1);
+  if (forbidden) return <MarketplaceStateScreen kind="ownershipDenied" onAction={onBack} />;
+  if (!loading && item)
+    return (
+      <ListingForm
+        key={attempt}
+        token={token}
+        initial={item}
+        onBack={onBack}
+        onSaved={onSaved}
+        onSessionExpired={onSessionExpired}
+        onReload={reload}
+      />
+    );
+  return (
+    <ScrollView contentContainerStyle={[u.page, { paddingTop: 58 }]}>
+      <Button title="Cancel" onPress={onBack} />
+      <Text style={u.heading}>Edit Listing</Text>
+      {loading ? (
+        <ActivityIndicator accessibilityLabel="Loading listing" />
+      ) : (
+        <>
+          <Text accessibilityRole="alert" style={s.error}>
+            {error}
+          </Text>
+          <Button title="Reload listing" onPress={reload} />
+        </>
+      )}
+    </ScrollView>
+  );
 }
 
 const conditions = listingConditions;
@@ -113,16 +301,30 @@ function listingErrors(draft: CreateListingBody, price: string): Record<string, 
   checkText('pickupArea', 'Pickup area', 80);
   if (!conditions.includes(draft.condition)) errors.condition = 'Choose a condition.';
   if (!price) errors.priceCents = 'Price is required.';
-  else if (!/^\d+(\.\d{1,2})?$/.test(price)) errors.priceCents = 'Enter a price in dollars with up to two decimal places.';
+  else if (!/^\d+(\.\d{1,2})?$/.test(price))
+    errors.priceCents = 'Enter a price in dollars with up to two decimal places.';
   else if (!Number.isSafeInteger(draft.priceCents) || draft.priceCents < 1 || draft.priceCents > 10_000_000) {
     errors.priceCents = 'Price must be between $0.01 and $100,000.00.';
   }
   return errors;
 }
 
-function ListingForm({ token, onBack, onSaved, onSessionExpired, initial, onReload }: {
-  token: string; onBack: () => void; onSaved: (listing: Listing) => void; onSessionExpired: () => void;
-  initial?: OwnedListing; onReload?: () => void;
+function ListingForm({
+  token,
+  onBack,
+  onSaved,
+  onSessionExpired,
+  initial,
+  footer,
+  onReload,
+}: {
+  token: string;
+  onBack: () => void;
+  onSaved: (listing: Listing) => void;
+  onSessionExpired: () => void;
+  initial?: OwnedListing;
+  footer?: ReactElement<ComponentProps<typeof TabBar>>;
+  onReload?: () => void;
 }) {
   const [title, setTitle] = useState(initial?.listing.title ?? '');
   const [description, setDescription] = useState(initial?.listing.description ?? '');
@@ -136,58 +338,148 @@ function ListingForm({ token, onBack, onSaved, onSessionExpired, initial, onRelo
   const [error, setError] = useState('');
   const [fields, setFields] = useState<Record<string, string>>({});
   const inFlight = useRef(false);
+  const [gate, setGate] = useState<'createLimited' | 'ownershipDenied' | null>(null);
+  const [cooldown, setCooldown] = useState<number>();
+  const [destination, setDestination] = useState<Tab | null>(null);
   const [needsReload, setNeedsReload] = useState(false);
 
+  const priceText = price.trim();
+  const [dollars, cents = ''] = priceText.split('.');
+  const draft = {
+    title: title.trim(),
+    description: description.trim(),
+    category: category.trim(),
+    condition,
+    priceCents: Number(dollars) * 100 + Number(cents.padEnd(2, '0')),
+    pickupArea: pickupArea.trim(),
+  };
+  const errors = listingErrors(draft, priceText);
+
+  const invalidEdit = !!initial && Object.keys(errors).length > 0;
   async function publish() {
-    if (inFlight.current || picking || needsReload) return;
-    const priceText = price.trim();
-    const [dollars, cents = ''] = priceText.split('.');
-    const draft = {
-      title: title.trim(), description: description.trim(), category: category.trim(), condition,
-      priceCents: Number(dollars) * 100 + Number(cents.padEnd(2, '0')), pickupArea: pickupArea.trim(),
-    };
-    const errors = listingErrors(draft, priceText);
-    setError(''); setFields(errors);
+    if ((initial && initial.status !== 'active') || inFlight.current || picking || needsReload) return;
+    setError('');
+    setFields(errors);
     if (Object.keys(errors).length > 0) return;
-    inFlight.current = true; setBusy(true);
+    inFlight.current = true;
+    setBusy(true);
     try {
       const listing = initial
         ? (await editListing(initial.listing.id, draft, initial.revision, token)).listing
-        : await createListing(draft, token, photos.map(photo => new File(photo.uri)));
+        : await createListing(
+            draft,
+            token,
+            photos.map((photo) => new File(photo.uri)),
+          );
       onSaved(listing);
     } catch (failure) {
-      if (failure instanceof ApiError && failure.status === 401) { onSessionExpired(); return; }
+      if (failure instanceof ApiError && failure.status === 401) {
+        onSessionExpired();
+        return;
+      }
       if (failure instanceof ApiError) {
         setFields(failure.fieldErrors);
+        if (initial && failure.status === 403) {
+          setGate('ownershipDenied');
+          return;
+        }
+        if (!initial && failure.status === 429) {
+          setCooldown(failure.retryAfterSeconds);
+          setGate('createLimited');
+          return;
+        }
         if (initial && [403, 404, 409, 428].includes(failure.status)) setNeedsReload(true);
       }
       setError(failure instanceof Error ? failure.message : 'Could not save the listing.');
     } finally {
-      inFlight.current = false; setBusy(false);
+      inFlight.current = false;
+      setBusy(false);
     }
   }
 
-  if (initial) return <EditListingForm title={title} description={description} price={price} category={category} condition={condition}
-    setTitle={setTitle} setDescription={setDescription} setPrice={setPrice} setCategory={setCategory} setCondition={setCondition}
-    busy={busy} needsReload={needsReload} error={error} fields={fields} onBack={onBack} onReload={onReload} onSave={publish} />;
-
-  return <ScrollView contentContainerStyle={s.page} keyboardShouldPersistTaps="handled">
-    <Button title="Back to my listings" disabled={busy || picking} onPress={onBack} />
-    <Text style={s.heading}>Create listing</Text>
-    <TextInput style={s.input} editable={!busy} accessibilityLabel="Title" placeholder="Title" value={title} onChangeText={setTitle} maxLength={120} />
-    <TextInput style={s.input} editable={!busy} accessibilityLabel="Description" placeholder="Description" value={description} onChangeText={setDescription} multiline maxLength={2000} />
-    <TextInput style={s.input} editable={!busy} accessibilityLabel="Price in dollars" placeholder="Price in dollars" value={price} onChangeText={setPrice} keyboardType="decimal-pad" />
-    <TextInput style={s.input} editable={!busy} accessibilityLabel="Category" placeholder="Category" value={category} onChangeText={setCategory} maxLength={50} />
-    <Text style={s.body}>Condition</Text>
-    <View style={s.conditions}>{conditions.map(value =>
-      <Button key={value} title={value === condition ? `${value} (selected)` : value} disabled={busy} onPress={() => setCondition(value)} />)}</View>
-    <TextInput style={s.input} editable={!busy} accessibilityLabel="Pickup area" placeholder="Pickup area, defaults to Campus" value={pickupArea} onChangeText={setPickupArea} maxLength={80} />
+  if (gate)
+    return (
+      <MarketplaceStateScreen
+        kind={gate}
+        onAction={onBack}
+        detail={gate === 'createLimited' && cooldown ? 'Try again in ' + Math.ceil(cooldown / 60) + ' min.' : undefined}
+      />
+    );
+  function leave(tab: Tab) {
+    if (tab === 'Listings') onBack();
+    else footer?.props.change(tab);
+  }
+  function changeTab(tab: Tab) {
+    if (busy || picking) return;
+    if (title || description || price || category || pickupArea || condition !== 'Good' || photos.length) {
+      setDestination(tab);
+      return;
+    }
+    leave(tab);
+  }
+  const photoControls = initial ? (
+    <View style={{ gap: 8 }}>
+      <Text style={u.label}>Photos</Text>
+      <Text style={u.small}>{initial.listing.photoURLs.length} of 5 added. Manage photos from Seller Studio.</Text>
+      <ScrollView horizontal contentContainerStyle={u.row}>
+        {initial.listing.photoURLs.map((uri) => (
+          <Image
+            key={uri}
+            accessibilityLabel="Listing photo"
+            source={{ uri: photoThumbnailURL(uri) }}
+            style={{ width: 72, height: 72, borderRadius: 10 }}
+          />
+        ))}
+      </ScrollView>
+    </View>
+  ) : (
     <PhotoPicker photos={photos} onChange={setPhotos} disabled={busy} onPickingChange={setPicking} />
-    <Text style={s.body}>Photos are optional.</Text>
-    {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
-    {Object.entries(fields).map(([field, message]) => <Text key={field} accessibilityRole="alert" style={s.error}>{message}</Text>)}
-    {busy ? <ActivityIndicator accessibilityLabel="Creating listing" /> : <Button title="Publish listing" disabled={picking} onPress={publish} />}
-  </ScrollView>;
+  );
+  return (
+    <>
+      <EditListingForm
+        creating={!initial}
+        title={title}
+        description={description}
+        price={price}
+        category={category}
+        condition={condition}
+        pickupArea={pickupArea}
+        setPickupArea={setPickupArea}
+        setTitle={setTitle}
+        setDescription={setDescription}
+        setPrice={setPrice}
+        setCategory={setCategory}
+        setCondition={setCondition}
+        photos={photoControls}
+        busy={busy || picking}
+        saveDisabled={invalidEdit}
+        inactive={initial && initial.status !== 'active' ? initial.status : undefined}
+        needsReload={needsReload}
+        error={error}
+        fields={initial ? { ...fields, ...errors } : fields}
+        onBack={onBack}
+        onReload={onReload}
+        onSave={publish}
+      />
+      {footer && cloneElement(footer, { change: changeTab, disabled: busy || picking })}
+      {destination && (
+        <Sheet title="Discard this draft?" onClose={() => setDestination(null)}>
+          <Text style={u.body}>Leaving this form will discard your unpublished listing.</Text>
+          <Action label="Keep editing" onPress={() => setDestination(null)} />
+          <Action
+            label="Discard draft"
+            kind="danger"
+            onPress={() => {
+              const tab = destination;
+              setDestination(null);
+              leave(tab);
+            }}
+          />
+        </Sheet>
+      )}
+    </>
+  );
 }
 
 const s = StyleSheet.create({
@@ -195,7 +487,14 @@ const s = StyleSheet.create({
   heading: { fontSize: 30, fontWeight: '700', color: '#152f52' },
   body: { color: '#263745', fontSize: 16 },
   error: { color: '#b3261e', fontSize: 15 },
-  input: { borderWidth: 1, borderColor: '#9aa7b5', borderRadius: 8, backgroundColor: 'white', padding: 12, color: '#152f52' },
+  input: {
+    borderWidth: 1,
+    borderColor: '#9aa7b5',
+    borderRadius: 8,
+    backgroundColor: 'white',
+    padding: 12,
+    color: '#152f52',
+  },
   card: { borderRadius: 12, backgroundColor: 'white', padding: 14, gap: 8 },
   conditions: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
 });

@@ -12,7 +12,7 @@ const user = {
   displayName: 'Test Student', email: 'student@ku.edu', verified: true,
 };
 
-function harness({ storedToken, storageError } = {}) {
+function harness({ storedToken, storageError, platform = 'ios' } = {}) {
   const storage = new Map(storedToken ? [[sessionKey, storedToken]] : []);
   const requests = [];
   const replies = [];
@@ -31,7 +31,7 @@ function harness({ storedToken, storageError } = {}) {
     },
   };
   const load = createAppLoader({
-    modules: { 'expo-secure-store': secureStore, 'react-native': { Platform: { OS: 'ios' } } },
+    modules: { 'expo-secure-store': secureStore, 'react-native': { Platform: { OS: platform } } },
     globals: {
       fetch: async (url, options = {}) => {
         requests.push({ url: String(url), ...options, headers: new Headers(options.headers) });
@@ -50,6 +50,20 @@ function harness({ storedToken, storageError } = {}) {
     offline: () => replies.push(new Error('Network unavailable')),
   };
 }
+
+test('web login and logout work without a native keychain and a new page has no token', async () => {
+  const h = harness({ platform: 'web', storageError: 'read' });
+  assert.equal(await h.auth.restoreSession(), null);
+  h.reply(200, { token, user });
+  await h.auth.login(user.email, 'long-password');
+  h.reply(200, user);
+  assert.equal((await h.auth.restoreSession()).user.id, user.id);
+  assert.equal(h.storage.size, 0);
+  assert.equal(await harness({ platform: 'web' }).auth.restoreSession(), null);
+  h.reply(204);
+  await h.auth.logout(token);
+  assert.equal(await h.auth.restoreSession(), null);
+});
 
 function expectRequest(request, method, route, bearer) {
   assert.equal(request.url, `http://marketplace.test:8080/api/v1/auth/${route}`);

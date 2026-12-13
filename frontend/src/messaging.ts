@@ -3,6 +3,7 @@ import { authenticatedRequest, type OwnedListing } from './api';
 export type Conversation = {
   id: string; listingId: string; listingTitle: string; listingStatus: OwnedListing['status'];
   peerDisplayName: string; isBuyer: boolean; blockedByMe: boolean; canMessage: boolean;
+  latestMessage?: string; latestAt?: string; priceCents?: number; thumbnail?: string;
 };
 export type Message = {
   sequence: number; clientMessageId: string; senderId: string; recipientId: string;
