@@ -90,6 +90,8 @@ export async function authenticatedRequest<T>(path: string, token: string, body?
       const message = response.status === 401 ? 'Your session has expired. Please log in again.' :
         options?.messaging ? (response.status === 429 && retryAfter ? `Try sending again in ${retryAfter} seconds.` :
           data?.reason || 'The message request could not be completed.') :
+        (path.startsWith('offers/') || path.endsWith('/offers')) ?
+          (fieldErrors.amountCents || fieldErrors.note || data?.reason || 'Could not update the offer.') :
         response.status === 403 ? 'Verify your KU email before managing listings.' :
         response.status === 404 ? 'This listing is unavailable.' :
         fieldErrors.photos || (typeof data?.reason === 'string' ? data.reason : 'The listing request could not be completed.');
@@ -108,8 +110,9 @@ export async function authenticatedRequest<T>(path: string, token: string, body?
   }
 }
 
-export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'withdrawn';
+export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'withdrawn' | 'countered' | 'closed';
 export type OfferView = {
+  conversationId: string; isMine: boolean; isCounter: boolean;
   id: string; listingID: string; listingTitle: string; amountCents: number; note?: string | null;
   status: OfferStatus; createdAt: string; decidedAt?: string | null; counterparty: string;
 };
@@ -119,6 +122,10 @@ export type AcceptedOffer = { offer: OfferView; listing: Listing; revision: stri
 export const makeOffer = (listingID: string, amountCents: number, note: string, token: string) =>
   authenticatedRequest<OfferView>(`listings/${encodeURIComponent(listingID)}/offers`, token,
     JSON.stringify({ amountCents, note: note.trim() ? note.trim() : null }));
+
+export const counterOffer = (id: string, amountCents: number, note: string, token: string) =>
+  authenticatedRequest<OfferView>(`offers/${encodeURIComponent(id)}/counter`, token,
+    JSON.stringify({ amountCents, note: note.trim() || null }));
 
 export const myOffers = (token: string, signal: AbortSignal) =>
   authenticatedRequest<OffersBoard>('me/offers', token, undefined, signal);

@@ -9,10 +9,12 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { ApiError, deleteListing, Listing, markListingSold, setListingStatus, OwnedListing, photoThumbnailURL } from './api';
 import { Sheet, asMoney, u } from './MarketUI';
+import { ListingOffers, type SellerOffers } from './OffersScreen';
 import { formatDate, postedLabel } from './dates';
 
 type Props = {
   item: OwnedListing;
+  offers: SellerOffers;
   token: string;
   disabled: boolean;
   onEdit: () => void;
@@ -142,6 +144,9 @@ export function OwnedListingCard(p: Props) {
           )}
         </View>
       </View>
+      {!confirmation && status === 'active' && (
+        <ListingOffers listing={listing} offers={p.offers} disabled={locked || stale} />
+      )}
       {!confirmation && (
         <View style={s.secondaryActions}>
           {action(`View ${listing.title}`, 'View listing', () => p.onOpen(listing))}

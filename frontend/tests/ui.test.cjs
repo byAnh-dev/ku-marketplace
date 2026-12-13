@@ -97,6 +97,7 @@ function harness(storedToken, clock) {
         }
         requests.push(request);
         const queue = replies.get(route);
+        if (!queue?.length && route === '/api/v1/me/offers') return response(200, { received: [], sent: [] });
         if (!queue?.length && route === '/api/v1/me/unread') return response(200, { total: 0, threads: [] });
         if (!queue?.length && route === '/api/v1/me/favorites') return response(200, { items: [], ownedListingIDs: [] });
         if (!queue?.length && route === '/api/v1/listings' && (!options.method || options.method === 'GET')) return response(200, [listing]);
@@ -1037,7 +1038,25 @@ async function openDetails(t) {
   return { h, ui };
 }
 
-test('a signed-in buyer sends an offer from listing details', async t => {
+const proposal = {
+  id: 'offer-9', listingID: listing.id, listingTitle: listing.title, amountCents: 2100,
+  note: 'Can pick up tomorrow', status: 'pending', createdAt: '2026-11-23T00:00:00Z',
+  conversationId: 'thread-9', counterparty: 'Buyer B', isMine: false, isCounter: false,
+};
+const threadPath = '/api/v1/conversations/thread-9/messages';
+const conversation = {
+  id: proposal.conversationId, listingId: listing.id, listingTitle: listing.title, peerDisplayName: proposal.counterparty,
+  listingStatus: 'active', priceCents: listing.priceCents, canMessage: true, blockedByMe: false, isBuyer: false,
+};
+const chatItem = (offer, sequence = 1) => ({
+  sequence, senderId: offer.isMine ? user.id : 'peer', recipientId: offer.isMine ? 'peer' : user.id,
+  createdAt: offer.createdAt, body: 'Offer', offer,
+});
+function chatPage(offers, items = offers.map((offer, i) => chatItem(offer, i + 1))) {
+  return { ...conversation, items, offers, hasOlder: false, hasNewer: false };
+}
+
+test('a signed-in buyer sends an offer from listing details and opens the matching chat', async t => {
   const { h, ui } = await openDetails(t);
   await press(ui, `Make offer on ${listing.title}`);
 
@@ -1056,35 +1075,84 @@ test('a signed-in buyer sends an offer from listing details', async t => {
   assert.deepEqual(JSON.parse(request.body), { amountCents: 2000, note: 'Can pick up tomorrow' });
   assert.equal(request.headers.get('Authorization'), `Bearer ${token}`);
 
-  await act(async () => finish(201, { id: 'offer-1', listingID: listing.id, listingTitle: listing.title,
-    amountCents: 2000, note: 'Can pick up tomorrow', status: 'pending', createdAt: '2026-11-23T00:00:00Z',
-    decidedAt: null, counterparty: 'Another Student' }));
+  const mine = { ...proposal, amountCents: 2000, isMine: true, counterparty: 'Another Student' };
+  h.reply('/api/v1/conversations', 200, [{ ...conversation, id: 'other-thread' },
+    { ...conversation, peerDisplayName: mine.counterparty, isBuyer: true }]);
+  h.reply(threadPath, 200, chatPage([mine]));
+  await act(async () => finish(201, mine));
   assert.ok(hasText(ui, 'Offer sent'));
+  assert.ok(hasText(ui, mine.note));
+  assert.ok(control(ui, 'Withdraw $20.00 for Study desk'));
+  assert.equal(inputValue(ui, 'Message'), '');
+  assert.equal(ui.container.queryAll(n => n.props?.accessibilityLabel === 'Accept $20.00 for Study desk').length, 0);
 });
 
-test('a seller accepts a pending offer and the board reloads', async t => {
+test('the seller opens the correct chat from a listing and confirms acceptance there', async t => {
   const h = harness(token);
   h.reply('me', 200, user);
   const ui = await mount(t, h.App);
-  const received = { id: 'offer-9', listingID: listing.id, listingTitle: listing.title, amountCents: 2100,
-    note: null, status: 'pending', createdAt: '2026-11-23T00:00:00Z', decidedAt: null, counterparty: 'Buyer B' };
+  const other = { ...proposal, id: 'other', amountCents: 1900, conversationId: 'thread-2', counterparty: 'Buyer A' };
   h.reply('/api/v1/me/listings', 200, [{ status: 'active', listing, revision: 'initial' }]);
-  h.reply('/api/v1/me/offers', 200, { received: [received], sent: [] });
-
+  h.reply('/api/v1/me/offers', 200, { received: [other, proposal, { ...proposal, listingID: 'lamp', amountCents: 9900 }], sent: [] });
   await press(ui, 'My listings');
-  await press(ui, 'Offers');
-  assert.ok(hasText(ui, '$21.00 from Buyer B'));
-
+  assert.ok(hasText(ui, '2 pending offers'));
+  assert.ok(hasText(ui, 'Highest offer $21'));
+  assert.equal(ui.container.queryAll(n => n.props?.accessibilityLabel === 'Offers').length, 0);
+  await press(ui, 'View offers for Study desk');
+  h.reply('/api/v1/conversations', 200, [{ ...conversation, id: 'thread-2', peerDisplayName: 'Buyer A' }, conversation]);
+  h.reply(threadPath, 200, chatPage([proposal]));
+  await press(ui, 'Message Buyer B about Study desk');
+  assert.ok(hasText(ui, 'Offer received'));
   const finish = h.defer('/api/v1/offers/offer-9/accept');
   await press(ui, 'Accept $21.00 for Study desk');
+  assert.equal(h.requests.filter(r => r.url.endsWith('/accept')).length, 0);
   await press(ui, 'Confirm accept $21.00');
   const request = h.requests.find(r => r.url.endsWith('/offers/offer-9/accept'));
   assert.equal(request.method, 'POST');
-
-  h.reply('/api/v1/me/offers', 200, { received: [{ ...received, status: 'accepted', decidedAt: '2026-11-23T01:00:00Z' }], sent: [] });
-  await act(async () => finish(200, { offer: { ...received, status: 'accepted', decidedAt: '2026-11-23T01:00:00Z' },
-    listing, revision: 'rev-2' }));
+  assert.equal(request.headers.get('Authorization'), 'Bearer ' + token);
+  const accepted = { ...proposal, status: 'accepted' };
+  h.reply(threadPath, 200, { ...chatPage([accepted], []), listingStatus: 'reserved' });
+  await act(async () => finish(200, { offer: accepted, listing, revision: 'rev-2' }));
   assert.ok(hasText(ui, 'Accepted'));
+  assert.ok(hasText(ui, 'Reserved'));
+  assert.equal(inputValue(ui, 'Message'), '');
+  assert.equal(ui.container.queryAll(n => n.props?.accessibilityLabel === 'Accept $21.00 for Study desk').length, 0);
+});
+
+test('a counteroffer stays in the inbox thread and supersedes the original card', async t => {
+  const h = harness(token);
+  h.reply('me', 200, user);
+  const ui = await mount(t, h.App);
+  h.reply('/api/v1/conversations', 200, [conversation]);
+  await press(ui, 'Messages');
+  h.reply(threadPath, 200, chatPage([proposal]));
+  await press(ui, 'Conversation with Buyer B about Study desk');
+  await fill(ui, 'Message', 'Draft pickup details');
+  await press(ui, 'Counter offer of $21.00');
+  await fill(ui, 'Offer amount in dollars', '21');
+  await press(ui, 'Send counteroffer');
+  assert.equal(h.requests.filter(r => r.url.endsWith('/counter')).length, 0);
+  await fill(ui, 'Offer amount in dollars', '23.50');
+  await fill(ui, 'Offer note', 'Meet near campus?');
+  const counter = { ...proposal, id: 'offer-10', isMine: true, isCounter: true, amountCents: 2350, note: 'Meet near campus?' };
+  h.reply('/api/v1/offers/offer-9/counter', 201, counter);
+  h.reply(threadPath, 200, chatPage([{ ...proposal, status: 'countered' }, counter], [chatItem(counter, 2)]));
+  await press(ui, 'Send counteroffer');
+  const request = h.requests.find(r => r.url.endsWith('/offers/offer-9/counter'));
+  assert.equal(request.method, 'POST');
+  assert.deepEqual(JSON.parse(request.body), { amountCents: 2350, note: counter.note });
+  assert.ok(hasText(ui, 'Countered'));
+  assert.ok(hasText(ui, 'Counteroffer sent'));
+  assert.equal(inputValue(ui, 'Message'), 'Draft pickup details');
+  assert.equal(ui.container.queryAll(n => n.props?.accessibilityLabel === 'Accept $21.00 for Study desk').length, 0);
+  assert.ok(control(ui, 'Withdraw $23.50 for Study desk'));
+
+  // A decision received on another device must update the card even with no new messages.
+  await act(async () => h.changeAppState('background'));
+  h.reply(threadPath, 200, chatPage([{ ...proposal, status: 'countered' }, { ...counter, status: 'withdrawn' }], []));
+  await act(async () => h.changeAppState('active'));
+  assert.ok(hasText(ui, 'Withdrawn'));
+  assert.equal(ui.container.queryAll(n => n.props?.accessibilityLabel === 'Withdraw $23.50 for Study desk').length, 0);
 });
 
 test('pickup defaults to To be arranged and the chosen approved location is sent', async t => {
@@ -1123,8 +1191,9 @@ test('reserve moves an active listing to reserved and can be undone', async t =>
   assert.ok(hasText(ui, 'Active'));
 });
 
-test('the rules screen shows sections, the disclaimer and the last-updated date', async t => {
+test('the rules screen retries, expands safety topics and shows current rules and the disclaimer', async t => {
   const h = harness();
+  h.offline('/api/v1/rules');
   h.reply('/api/v1/rules', 200, {
     lastUpdated: '2026-11-22',
     paymentDisclaimer: 'KU Marketplace does not handle payments.',
@@ -1133,11 +1202,21 @@ test('the rules screen shows sections, the disclaimer and the last-updated date'
   });
   const ui = await mount(t, h.App);
   await press(ui, 'Marketplace rules');
+  assert.ok(hasText(ui, 'Could not load the rules'));
+  await press(ui, 'Retry rules');
   assert.ok(hasText(ui, 'Marketplace Rules'));
   assert.ok(hasText(ui, 'Last updated 2026-11-22'));
   assert.ok(hasText(ui, 'KU Marketplace does not handle payments.'));
   assert.ok(hasText(ui, 'Prohibited items'));
   assert.ok(hasText(ui, '• Weapons, ammunition, fireworks.'));
+  await press(ui, 'Prohibited items');
+  assert.ok(!hasText(ui, '• Weapons, ammunition, fireworks.'));
+  await press(ui, 'Approved pickup locations');
+  assert.ok(hasText(ui, 'Watson Library'));
+  await press(ui, 'Staying safe when you meet');
+  assert.ok(hasText(ui, 'Meet in a busy, public campus location during daylight.'));
+  await press(ui, 'Back');
+  assert.ok(hasText(ui, listing.title));
 });
 
 test('a signed-in buyer reports a listing with a required reason', async t => {

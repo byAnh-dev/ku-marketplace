@@ -161,7 +161,7 @@ export function Sheet({ onClose, title, children }: { onClose: () => void; title
         />
         <View accessibilityViewIsModal style={u.sheet}>
           <View style={u.handle} />
-          <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingBottom: 20 }}>
+          <ScrollView automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingBottom: 20 }}>
             <Text accessibilityRole="header" style={u.heading}>
               {title}
             </Text>

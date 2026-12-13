@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { messageId } from './messageId';
 import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
-import { ApiError, photoURL, type Listing } from './api';
+import { OfferCard } from './OfferCard';
+import { ApiError, photoURL, type Listing, type OfferView } from './api';
 import { MarketplaceStateScreen } from './MarketplaceStateScreen';
 import type { Session } from './auth';
 import { setBlocked } from './blocks';
@@ -13,7 +14,7 @@ export type MessageScreen = { kind: 'inbox' } | { kind: 'thread'; conversation: 
 
 // A slow foreground request can finish across ticks. Leaving the screen, backgrounding,
 // or changing accounts cancels it and prevents stale results from reaching the UI.
-function usePoll(active: boolean, tick: number, load: (signal: AbortSignal) => Promise<void>) {
+export function usePoll(active: boolean, tick: number, load: (signal: AbortSignal) => Promise<void>) {
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => { pending.current?.abort(); pending.current = null; }, [active, load]);
   useEffect(() => {
@@ -171,6 +172,7 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
   const existing = screen.kind === 'thread' ? screen.conversation : null;
   const [id, setId] = useState(existing?.id);
   const [messages, setMessages] = useState<Message[]>([]);
+  const [offers, setOffers] = useState<Map<string, OfferView>>(new Map());
   const [hasOlder, setHasOlder] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);
   const [state, setState] = useState({ canMessage: existing?.canMessage ?? true, blockedByMe: existing?.blockedByMe ?? false,
@@ -221,7 +223,11 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
       while (!signal.aborted) {
         const page = await history(session.token, conversationId, after === undefined ? undefined : { after }, signal);
         if (signal.aborted) return;
-        if (policyGeneration.current === generation) setState({ blockedByMe: page.blockedByMe, canMessage: page.canMessage, listingStatus: page.listingStatus });
+        if (policyGeneration.current === generation) {
+          setState({ blockedByMe: page.blockedByMe, canMessage: page.canMessage, listingStatus: page.listingStatus });
+          // Decisions can change an older card even when this page contains no new messages.
+          if (page.offers) setOffers(new Map(page.offers.map(offer => [offer.id, offer])));
+        }
         if (after === undefined) setHasOlder(page.hasOlder);
         setMessages(current => mergeMessages(current, page.items));
         setHistoryError('');
@@ -319,11 +325,23 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
   const blockAction = state.blockedByMe ? 'Unblock' : 'Block';
   const reversed = useMemo(() => [...messages].reverse(), [messages]);
   const pendingSend = pending.current;
+  const outstanding = [...offers.values()].find(offer => offer.status === 'pending');
+  const outsideHistory = outstanding && !messages.some(message => message.offer?.id === outstanding.id);
+  function offerCard(offer: OfferView) {
+    return <OfferCard offer={offers.get(offer.id) ?? offer} token={session.token} asking={price}
+      canRespond={state.canMessage && state.listingStatus === 'active'}
+      refresh={poll.refresh} onExpired={onExpired} onChanged={next => {
+        policyGeneration.current++;
+        setOffers(current => new Map(current).set(next.id, next));
+        if (next.status === 'accepted') setState(current => ({ ...current, listingStatus: 'reserved' }));
+      }} />;
+  }
   if (denied) return <MarketplaceStateScreen kind="conversationDenied" onAction={() => back(true)} />;
   return <KeyboardAvoidingView style={s.page} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <Backdrop />
     <View style={s.threadHeader}>
       <Pressable accessibilityRole="button" accessibilityLabel={id ? 'Back to messages' : 'Back to listing'} onPress={() => back(!!id)} disabled={busy} style={s.iconButton}><Image source={require('../assets/market-design/back.svg')} style={s.glyph} accessible={false} /></Pressable>
+      <Text style={[s.peer, { flexShrink: 1 }]} numberOfLines={1}>{peer}</Text>
       {!!id && <Pressable accessibilityRole="button" accessibilityLabel={blockAction + ' user'} disabled={busy}
         onPress={() => { setSendError(''); setShowBlockSheet(true); }} style={s.iconButton}><Image source={require('../assets/market-design/menu.svg')} style={s.glyph} accessible={false} /></Pressable>}
     </View>
@@ -340,6 +358,7 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
     {hasOlder && <Pressable accessibilityRole="button" onPress={loadOlder} disabled={olderBusy} style={s.centerButton}><Text style={s.link}>Load older messages</Text></Pressable>}
     <FlatList keyboardShouldPersistTaps="handled" style={s.flex} contentContainerStyle={s.history} inverted data={reversed} keyExtractor={item => String(item.sequence)}
       maintainVisibleContentPosition={{ minIndexForVisible: 0 }} viewabilityConfig={viewabilityConfig} onViewableItemsChanged={onViewableItemsChanged}
+      ListFooterComponent={outsideHistory ? offerCard(outstanding) : undefined}
       ListHeaderComponent={pendingSend && !messages.some(message => message.clientMessageId === pendingSend.key) ? <View style={s.sentWrap}>
         <View style={[s.bubble, s.sentBubble]}><Text style={s.sentText}>{pendingSend.body}</Text></View>
         {sendError ? <Pressable accessibilityRole="button" accessibilityLabel="Retry send" disabled={busy || !state.canMessage || !!cooldown || pendingSend.body !== draft}
@@ -356,7 +375,8 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
             {day.toDateString() === new Date().toDateString() ? 'Today' : day.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
           </Text><View style={s.rule} /></View>}
           <View style={mine ? s.sentWrap : s.receivedWrap}>
-            <View style={[s.bubble, mine ? s.sentBubble : s.receivedBubble]}><Text style={mine ? s.sentText : s.messageText}>{item.body}</Text></View>
+            {item.offer ? offerCard(item.offer) :
+              <View style={[s.bubble, mine ? s.sentBubble : s.receivedBubble]}><Text style={mine ? s.sentText : s.messageText}>{item.body}</Text></View>}
             <Text style={s.time}>{timeLabel(item.createdAt)}{mine && ' · ✓ Sent'}</Text>
           </View></View>;
       }} />
@@ -419,7 +439,7 @@ const s = StyleSheet.create({
   active: { backgroundColor: '#e5f8ef', color: '#008459' },
   banner: { marginHorizontal: 20, marginBottom: 6, borderWidth: 1, borderColor: '#e7e8ec', padding: 12, gap: 4, borderRadius: 14, backgroundColor: '#f5f5f7' },
   centerButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center' }, link: { color: '#0051ba', fontFamily: bold, fontSize: 14 },
-  history: { paddingHorizontal: 40, paddingVertical: 12 },
+  history: { paddingHorizontal: 20, paddingVertical: 12 },
   sentWrap: { alignItems: 'flex-end', gap: 4, marginVertical: 5 }, receivedWrap: { alignItems: 'flex-start', gap: 4, marginVertical: 5 },
   bubble: { borderRadius: 18, paddingVertical: 11, paddingHorizontal: 14, maxWidth: '84%' },
   sentBubble: { backgroundColor: '#17181c', borderBottomRightRadius: 6 }, receivedBubble: { backgroundColor: '#f5f5f7', borderBottomLeftRadius: 6 },

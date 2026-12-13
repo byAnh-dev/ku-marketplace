@@ -1,52 +1,42 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
-import { ApiError, Listing, makeOffer, OfferView, reportListing, ReportReason, reportReasons } from './api';
-import { Action, asMoney, Chip, u } from './MarketUI';
+import { ApiError, Listing, makeOffer, reportListing, ReportReason, reportReasons } from './api';
+import { Action, Chip, u } from './MarketUI';
+import { OfferSheet } from './OfferSheet';
 
-// Requirement 27: a buyer offers an amount on an active listing. Validation runs
-// before the request so a typo never becomes a server round trip.
-export function MakeOffer({ listing, token, onSessionExpired }: { listing: Listing; token: string; onSessionExpired: () => void }) {
+export function MakeOffer({ listing, token, onSessionExpired, openThread }: {
+  listing: Listing; token: string; onSessionExpired: () => void; openThread: (id: string) => void;
+}) {
   const [open, setOpen] = useState(false);
-  const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [sent, setSent] = useState<OfferView | null>(null);
+  const pending = useRef(false);
+  useEffect(() => () => { pending.current = false; }, []);
 
-  if (sent) return <Text style={u.body}>Offer sent: {asMoney(sent.amountCents)} is pending with the seller.</Text>;
-
-  async function submit() {
-    if (busy) return;
-    const trimmed = amount.trim();
-    if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) { setError('Enter an amount in dollars, like 12.50.'); return; }
-    const cents = Math.round(Number(trimmed) * 100);
-    if (cents < 1) { setError('Offer must be at least $0.01.'); return; }
-    if (cents > listing.priceCents) { setError('Offer cannot be above the asking price.'); return; }
-    setBusy(true); setError('');
+  async function submit(cents: number, note: string) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
     try {
-      setSent(await makeOffer(listing.id, cents, note, token));
+      const offer = await makeOffer(listing.id, cents, note, token);
+      if (pending.current) openThread(offer.conversationId);
     } catch (failure) {
-      if (failure instanceof ApiError && failure.status === 401) { onSessionExpired(); return; }
-      setError(failure instanceof Error ? failure.message : 'Could not send the offer.');
+      if (!pending.current) return;
+      if (failure instanceof ApiError && failure.status === 401) onSessionExpired();
+      else setError(failure instanceof Error ? failure.message : 'Could not send the offer.');
     } finally {
+      pending.current = false;
       setBusy(false);
     }
   }
 
-  if (!open) return <Action label={`Make offer on ${listing.title}`} onPress={() => setOpen(true)} />;
-
   return <>
-    <Text style={u.label}>Your offer</Text>
-    <TextInput style={u.input} accessibilityLabel="Offer amount in dollars" placeholder="Amount in dollars, e.g. 12.50"
-      value={amount} onChangeText={setAmount} keyboardType="decimal-pad" editable={!busy} />
-    <TextInput style={u.input} accessibilityLabel="Offer note" placeholder="Note to the seller (optional)"
-      value={note} onChangeText={setNote} maxLength={500} multiline editable={!busy} />
-    {!!error && <Text accessibilityRole="alert" style={u.error}>{error}</Text>}
-    <Action label="Send offer" disabled={busy} onPress={() => { void submit(); }} />
-    <Action label="Cancel offer" disabled={busy} onPress={() => { setOpen(false); setError(''); }} />
+    <Action label={`Make offer on ${listing.title}`} title="Make offer" onPress={() => { setError(''); setOpen(true); }} />
+    {open && <OfferSheet title={listing.title} asking={listing.priceCents} busy={busy} error={error}
+      onClose={() => { if (!busy) setOpen(false); }} onSubmit={submit} />}
   </>;
 }
-
 
 // Requirement 20: reporting is one tap from the listing, with a required reason
 // and an optional private note. The seller is never told who reported.

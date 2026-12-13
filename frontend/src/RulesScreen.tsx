@@ -1,47 +1,170 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Button } from './Button';
-import { ApiError, rules, RulesPage } from './api';
+import { useEffect, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ApiError, rules, type RulesPage } from './api';
+import { pickupLocations } from './listingChoices';
+import { Action, colors, fonts, Icon, u } from './MarketUI';
+import { MarketplaceGlyph, type GlyphName } from './MarketplaceGlyph';
 
-// Requirement 34: Marketplace Rules, the payment disclaimer and the meeting
-// safety guidance live on the server so the wording can change without a build.
+const sectionGlyphs: Record<string, GlyphName> = {
+  'Prohibited items': 'prohibited',
+  'Buying and selling conduct': 'chat',
+  'Reporting a listing': 'report',
+  'What moderators can do': 'shield',
+};
+
+function Topic({ title, glyph, initiallyOpen = false, children }: {
+  title: string;
+  glyph: GlyphName;
+  initiallyOpen?: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(initiallyOpen);
+  const warning = glyph === 'prohibited';
+  return (
+    <View style={s.topic}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={title}
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(value => !value)}
+        style={({ pressed }) => [u.row, s.topicHeader, pressed && s.pressed]}
+      >
+        <View style={[s.icon, warning && s.warning]}>
+          <MarketplaceGlyph name={glyph} color={warning ? colors.red : colors.blue} size={20} />
+        </View>
+        <Text style={[u.label, s.flex]}>{title}</Text>
+        <View style={open && s.flipped}>
+          <MarketplaceGlyph name="chevron" color={colors.muted} size={18} />
+        </View>
+      </Pressable>
+      {open && <View style={s.content}>{children}</View>}
+    </View>
+  );
+}
+
 export function RulesScreen({ onBack }: { onBack: () => void }) {
   const [page, setPage] = useState<RulesPage | null>(null);
   const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
-    rules(controller.signal).then(setPage).catch(failure => {
-      if (controller.signal.aborted) return;
-      setError(failure instanceof ApiError ? failure.message : 'The rules could not load.');
-    });
+    setError('');
+    rules(controller.signal)
+      .then(value => {
+        if (!controller.signal.aborted) setPage(value);
+      })
+      .catch(failure => {
+        if (controller.signal.aborted) return;
+        setError(failure instanceof ApiError ? failure.message : 'Could not load the rules. Check your connection and try again.');
+      });
     return () => controller.abort();
-  }, []);
+  }, [attempt]);
 
-  return <ScrollView contentContainerStyle={s.page}>
-    <Button title="Back" onPress={onBack} />
-    <Text style={s.heading}>Marketplace Rules</Text>
-    {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
-    {!page && !error && <ActivityIndicator accessibilityLabel="Loading rules" />}
-    {page && <>
-      <Text style={s.updated}>Last updated {page.lastUpdated}</Text>
-      <Text style={s.disclaimer}>{page.paymentDisclaimer}</Text>
-      <Text style={s.section}>Staying safe when you meet</Text>
-      {page.meetingSafety.map(line => <Text key={line} style={s.item}>• {line}</Text>)}
-      {page.sections.map(section => <View key={section.title}>
-        <Text style={s.section}>{section.title}</Text>
-        {section.items.map(item => <Text key={item} style={s.item}>• {item}</Text>)}
-      </View>)}
-    </>}
-  </ScrollView>;
+  return (
+    <View style={u.fill}>
+      <View style={[u.row, s.header]}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack}
+          style={({ pressed }) => [s.back, pressed && s.pressed]}>
+          <Icon name="Back" size={20} />
+        </Pressable>
+        <View style={s.flex}>
+          <Text style={s.heading} accessibilityRole="header">Marketplace Rules</Text>
+          {page && (
+            <View style={s.updated}>
+              <MarketplaceGlyph name="clock" color={colors.muted} size={14} />
+              <Text style={[u.small, s.flex]}>Last updated {page.lastUpdated}</Text>
+            </View>
+          )}
+        </View>
+      </View>
+      {!page && (
+        <View style={s.status}>
+          {error ? (
+            <>
+              <MarketplaceGlyph name="shield" size={36} />
+              <Text accessibilityRole="alert" style={[u.body, s.center]}>{error}</Text>
+              <Action label="Retry rules" title="Try again" kind="primary" onPress={() => setAttempt(n => n + 1)} />
+            </>
+          ) : <ActivityIndicator accessibilityLabel="Loading rules" color={colors.blue} />}
+        </View>
+      )}
+      {page && (
+        <ScrollView contentContainerStyle={[u.page, s.page]}>
+          <View style={s.payment}>
+            <View style={u.row}>
+              <MarketplaceGlyph name="wallet" size={24} />
+              <Text style={[u.title, s.paymentTitle, s.flex]} accessibilityRole="header">Avoid payment scams</Text>
+            </View>
+            <Text style={u.body}>{page.paymentDisclaimer}</Text>
+          </View>
+
+          <View style={s.group}>
+            <Text style={u.title} accessibilityRole="header">Meeting on campus</Text>
+            <View style={s.topics}>
+              <Topic title="Staying safe when you meet" glyph="shield">
+                {page.meetingSafety.map(line => (
+                  <View style={u.row} key={line}>
+                    <MarketplaceGlyph name="check" size={16} />
+                    <Text style={[u.body, s.flex]}>{line}</Text>
+                  </View>
+                ))}
+              </Topic>
+              <Topic title="Approved pickup locations" glyph="pin">
+                <Text style={u.small}>Choose a public meeting spot when you create or edit your listing.</Text>
+                <View style={u.wrap}>
+                  {pickupLocations.filter(place => place !== 'To be arranged').map(place => (
+                    <Text style={s.location} key={place}>{place}</Text>
+                  ))}
+                </View>
+              </Topic>
+            </View>
+          </View>
+
+          <View style={s.group}>
+            <Text style={u.title} accessibilityRole="header">Community guidelines</Text>
+            <View style={s.topics}>
+              {page.sections.map(section => (
+                <Topic key={section.title} title={section.title} glyph={sectionGlyphs[section.title] ?? 'shield'}
+                  initiallyOpen={section.title === 'Prohibited items'}>
+                  {section.items.map(item => <Text key={item} style={u.body}>• {item}</Text>)}
+                </Topic>
+              ))}
+            </View>
+          </View>
+        </ScrollView>
+      )}
+    </View>
+  );
 }
 
 const s = StyleSheet.create({
-  page: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 16, gap: 10 },
-  heading: { fontSize: 30, fontWeight: '700', color: '#152f52' },
-  updated: { color: '#5b6b7a', fontSize: 13 },
-  disclaimer: { color: '#152f52', fontSize: 16, fontWeight: '600' },
-  section: { fontSize: 18, fontWeight: '700', color: '#152f52', marginTop: 12 },
-  item: { color: '#263745', fontSize: 15, lineHeight: 22 },
-  error: { color: '#b3261e', fontSize: 15 },
+  flex: { flex: 1 },
+  header: {
+    alignSelf: 'center', width: '100%', maxWidth: 640,
+    paddingTop: Platform.OS === 'android' ? 44 : 18,
+    paddingBottom: 14, paddingHorizontal: 20, gap: 14,
+    borderBottomWidth: 1, borderColor: colors.line,
+  },
+  heading: { fontFamily: fonts.bold, fontSize: 22, lineHeight: 30, letterSpacing: -0.7, color: colors.ink },
+  updated: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 3 },
+  back: { alignItems: 'center', justifyContent: 'center', width: 44, height: 44, borderRadius: 22, backgroundColor: '#f2f5f9' },
+  status: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 18, padding: 32 },
+  center: { textAlign: 'center' },
+  page: { width: '100%', maxWidth: 640, alignSelf: 'center', gap: 24, paddingBottom: 48 },
+  payment: { backgroundColor: colors.pale, padding: 18, gap: 10, borderRadius: 18 },
+  paymentTitle: { color: colors.blue },
+  group: { gap: 12 },
+  topics: { backgroundColor: colors.line, gap: 1, borderWidth: 1, borderColor: colors.line, borderRadius: 18, overflow: 'hidden' },
+  topic: { backgroundColor: 'white' },
+  topicHeader: { padding: 14, gap: 12 },
+  icon: { backgroundColor: colors.pale, borderRadius: 11, width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  warning: { backgroundColor: '#ffedf0' },
+  pressed: { backgroundColor: '#f5f7fb' },
+  flipped: { transform: [{ rotate: '180deg' }] },
+  content: { gap: 10, paddingHorizontal: 16, paddingBottom: 18 },
+  location: {
+    maxWidth: '100%', color: colors.ink, fontFamily: fonts.medium, fontSize: 13,
+    backgroundColor: '#f2f5f9', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 9, overflow: 'hidden',
+  },
 });

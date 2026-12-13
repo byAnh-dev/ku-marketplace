@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, detail, Listing, ownedListing, photoURL } from './api';
 import { MakeOffer, ReportListing } from './ListingActions';
+import { ListingOffers, OfferLoadError, type SellerOffers } from './OffersScreen';
 import { postedLabel } from './dates';
 import { Conversation, inbox } from './messaging';
 import { Action, asMoney, colors, fonts, Icon, u } from './MarketUI';
@@ -15,12 +16,13 @@ type Props = {
   onExpired: () => void;
   contact: (listing: Listing, thread?: Conversation) => void;
   own: boolean;
+  offers: SellerOffers;
   saving: boolean;
   saveError: string;
   saved: boolean;
   toggle: () => void;
 };
-export function ListingDetail({ id, back, ownerToken, token, onExpired, contact, own, saving, saveError, saved, toggle }: Props) {
+export function ListingDetail({ id, back, ownerToken, token, onExpired, contact, own, offers, saving, saveError, saved, toggle }: Props) {
   const [row, setRow] = useState<{ listing: Listing; status?: string }>(),
     [attempt, retry] = useState(0),
     [failure, fail] = useState<number>(),
@@ -149,6 +151,10 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
             <Text style={s.pill}>{'Status: ' + (row?.status ?? 'Active')}</Text>
           </View>
           <Text style={s.price}>{asMoney(item.priceCents)}</Text>
+          {(ownerToken || own) && (!row?.status || row.status === 'active') && <>
+            <OfferLoadError offers={offers} />
+            <ListingOffers listing={item} offers={offers} />
+          </>}
           <View style={u.wrap}>
             <Text style={s.pill}>{item.category}</Text>
             <Text style={s.pill}>Condition: {item.condition}</Text>
@@ -169,6 +175,7 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
           <View style={u.card}>
             <Text style={u.small}>Seller</Text>
             <Text style={u.title}>{item.sellerDisplayName}</Text>
+            {!ownerToken && !own && token && <MakeOffer listing={item} token={token} onSessionExpired={onExpired} openThread={offers.openThread} />}
             {!ownerToken && !own && (
               <Action
                 kind="primary"
@@ -180,7 +187,6 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
           </View>
           {!ownerToken && !own && token && (
             <View style={u.card}>
-              <MakeOffer listing={item} token={token} onSessionExpired={onExpired} />
               <ReportListing listing={item} token={token} onSessionExpired={onExpired} />
             </View>
           )}

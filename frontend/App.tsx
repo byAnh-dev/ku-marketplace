@@ -8,12 +8,13 @@ import {
   PlusJakartaSans_600SemiBold,
   PlusJakartaSans_700Bold,
 } from '@expo-google-fonts/plus-jakarta-sans';
-import { ListingFilters, ListingSort } from './src/api';
+import { ApiError, ListingFilters, ListingSort, myOffers, type OfferView } from './src/api';
 import { AuthScreen } from './src/AuthScreen';
 import { logout, restoreSession, Session } from './src/auth';
 import { RulesScreen } from './src/RulesScreen';
 import { MyListings } from './src/MyListings';
-import { InboxScreen, ThreadScreen, useMessageRefresh, type MessageScreen } from './src/MessageScreens';
+import { InboxScreen, ThreadScreen, useMessageRefresh, usePoll, type MessageScreen } from './src/MessageScreens';
+import { inbox } from './src/messaging';
 import { MarketplaceStateScreen } from './src/MarketplaceStateScreen';
 import { Action, Icon, TabBar, type Tab, u } from './src/MarketUI';
 import { MarketFeed } from './src/MarketFeed';
@@ -38,6 +39,9 @@ export default function App() {
     [gate, setGate] = useState<'expired' | 'signIn' | null>(null);
   const [session, setSession] = useState<Session | null>(null),
     [message, setMessage] = useState<MessageScreen | null>(null);
+  const [offerThread, setOfferThread] = useState<string | null>(null);
+  const [threadError, setThreadError] = useState('');
+  const [threadAttempt, retryThread] = useState(0);
   const [restoring, setRestoring] = useState(true),
     [attempt, retry] = useState(0),
     [restoreError, setRestoreError] = useState('');
@@ -65,6 +69,7 @@ export default function App() {
   const sessionExpired = useCallback(() => {
     setSession(null);
     setMessage(null);
+    setOfferThread(null);
     setTab('Browse');
     setRulesOpen(false);
     setId(null);
@@ -75,6 +80,48 @@ export default function App() {
   const owned = session ? favorites.owned : [];
   const saving = !!session && (favorites.busy || !favorites.items);
   const poll = useMessageRefresh(session, sessionExpired);
+  const [received, setReceived] = useState<OfferView[]>([]);
+  const [offerError, setOfferError] = useState('');
+  const showSeller = !!session && !message && !offerThread &&
+    (tab === 'Listings' || (!!id && owned.includes(id)));
+  useEffect(() => {
+    if (!showSeller) { setReceived([]); setOfferError(''); }
+  }, [showSeller]);
+  usePoll(showSeller && poll.active, poll.tick, useCallback(async signal => {
+    if (!session) return;
+    try {
+      const board = await myOffers(session.token, signal);
+      if (!signal.aborted) { setReceived(board.received); setOfferError(''); }
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof ApiError && error.status === 401) sessionExpired();
+      else setOfferError('Could not refresh offers.');
+    }
+  }, [session, sessionExpired]));
+
+  // Once a POST succeeds, opening the chat can be retried without resending the offer.
+  const sellerOffers = { rows: received, error: offerError, refresh: poll.refresh, openThread: setOfferThread };
+  useEffect(() => {
+    if (!session || !offerThread) return;
+    const request = new AbortController();
+    setThreadError('');
+    inbox(session.token, request.signal).then(threads => {
+      if (request.signal.aborted) return;
+      const conversation = threads.find(thread => thread.id.toLowerCase() === offerThread.toLowerCase());
+      if (!conversation) { setThreadError('This conversation is unavailable.'); return; }
+      setMessage({ kind: 'thread', conversation });
+      setOfferThread(null);
+      setId(null);
+      setTab('Messages');
+      poll.refresh();
+    }).catch(error => {
+      if (request.signal.aborted) return;
+      if (error instanceof ApiError && error.status === 401) sessionExpired();
+      else setThreadError('Could not open the conversation. Your offer is still in Messages.');
+    });
+    return () => request.abort();
+  }, [offerThread, session, threadAttempt, sessionExpired, poll.refresh]);
+
   async function signOut() {
     if (!session) return;
     setSigningOut(true);
@@ -141,7 +188,15 @@ export default function App() {
       </SafeAreaView>
     );
   let content;
-  if (rulesOpen) content = <RulesScreen onBack={() => setRulesOpen(false)} />;
+  if (offerThread && session)
+    content = <View style={[u.fill, u.page, { justifyContent: 'center' }]}>
+      {threadError ? <>
+        <Text accessibilityRole="alert" style={u.error}>{threadError}</Text>
+        <Action label="Retry opening chat" onPress={() => retryThread(n => n + 1)} />
+      </> : <ActivityIndicator accessibilityLabel="Opening conversation" />}
+      <Action label="Go to messages" onPress={() => { setOfferThread(null); navigate('Messages'); }} />
+    </View>;
+  else if (rulesOpen) content = <RulesScreen onBack={() => setRulesOpen(false)} />;
   else if (session && message?.kind === 'inbox')
     content = (
       <InboxScreen
@@ -175,6 +230,7 @@ export default function App() {
       <>
         <ListingDetail
           id={id}
+          offers={sellerOffers}
           ownerToken={tab === 'Listings' ? session?.token : undefined}
           token={session?.token}
           onExpired={sessionExpired}
@@ -195,6 +251,7 @@ export default function App() {
   else if (tab === 'Listings' && session)
     content = (
       <MyListings
+        offers={sellerOffers}
         token={session.token}
         displayName={session.user.displayName}
         onBack={() => navigate('Browse')}

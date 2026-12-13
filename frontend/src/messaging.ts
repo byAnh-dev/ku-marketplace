@@ -1,4 +1,4 @@
-import { authenticatedRequest, type OwnedListing } from './api';
+import { authenticatedRequest, type OfferView, type OwnedListing } from './api';
 
 export type Conversation = {
   id: string; listingId: string; listingTitle: string; listingStatus: OwnedListing['status'];
@@ -6,10 +6,12 @@ export type Conversation = {
   latestMessage?: string; latestAt?: string; priceCents?: number; thumbnail?: string;
 };
 export type Message = {
+  offer?: OfferView;
   sequence: number; clientMessageId: string; senderId: string; recipientId: string;
   senderDisplayName: string; body: string; createdAt: string;
 };
 export type History = Pick<Conversation, 'listingStatus' | 'blockedByMe' | 'canMessage'> & {
+  offers: OfferView[];
   items: Message[]; hasOlder: boolean; hasNewer: boolean;
 };
 export type Destination = { listingId: string } | { conversationId: string };

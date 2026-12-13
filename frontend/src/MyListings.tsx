@@ -19,12 +19,13 @@ import { Action, Chip, Icon, Sheet, TabBar, type Tab, asMoney, u } from './Marke
 import { MarketplaceStateScreen } from './MarketplaceStateScreen';
 import { Image } from 'react-native';
 import { photoThumbnailURL } from './api';
-import { OffersScreen } from './OffersScreen';
+import { OfferLoadError, type SellerOffers } from './OffersScreen';
 import { listingConditions, pickupLocations } from './listingChoices';
 
 type Props = {
   token: string;
   displayName: string;
+  offers: SellerOffers;
   footer: ReactElement<ComponentProps<typeof TabBar>>;
   onBack: () => void;
   onOpen: (listing: Listing) => void;
@@ -36,14 +37,13 @@ type LoadState =
   | { phase: 'ready'; rows: OwnedListing[] }
   | { phase: 'error'; message: string; expired: boolean };
 
-export function MyListings({ token, displayName, footer, onBack, onOpen, onViewOwned, onSessionExpired }: Props) {
+export function MyListings({ token, offers, displayName, footer, onBack, onOpen, onViewOwned, onSessionExpired }: Props) {
   const [state, setState] = useState<LoadState>({ phase: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [section, setSection] = useState('All');
   const [managing, setManaging] = useState(false);
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
-  const [offers, setOffers] = useState(false);
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<Listing | null>(null);
   useEffect(() => {
@@ -75,9 +75,6 @@ export function MyListings({ token, displayName, footer, onBack, onOpen, onViewO
     setAttempt((n) => n + 1);
   }
 
-  if (offers)
-    return <OffersScreen token={token} onSessionExpired={onSessionExpired}
-      onBack={() => { setOffers(false); backToList(); }} />;
   if (editing)
     return (
       <EditListing
@@ -157,7 +154,7 @@ export function MyListings({ token, displayName, footer, onBack, onOpen, onViewO
             ))}
           </View>
         </View>
-        <Action label="Offers" disabled={managing} onPress={() => setOffers(true)} />
+        <OfferLoadError offers={offers} />
         <View style={u.wrap}>
           {['All', 'Active', 'Reserved', 'Sold'].map((v) => (
             <Chip
@@ -184,6 +181,7 @@ export function MyListings({ token, displayName, footer, onBack, onOpen, onViewO
             <OwnedListingCard
               key={item.listing.id}
               item={item}
+              offers={offers}
               token={token}
               disabled={managing}
               onEdit={() => setEditing(item.listing.id)}
@@ -196,6 +194,7 @@ export function MyListings({ token, displayName, footer, onBack, onOpen, onViewO
                 setAttempt((n) => n + 1);
               }}
               onChanged={(updated) => {
+                offers.refresh();
                 setState((current) =>
                   current.phase === 'ready'
                     ? {
