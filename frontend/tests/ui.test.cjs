@@ -98,6 +98,7 @@ function harness(storedToken, clock) {
         requests.push(request);
         const queue = replies.get(route);
         if (!queue?.length && route === '/api/v1/me/unread') return response(200, { total: 0, threads: [] });
+        if (!queue?.length && route === '/api/v1/me/favorites') return response(200, { items: [], ownedListingIDs: [] });
         if (!queue?.length && route === '/api/v1/listings' && (!options.method || options.method === 'GET')) return response(200, [listing]);
         if (!queue?.length && route === '/api/v1/listings/desk-1') return response(200, listing);
         assert.ok(queue?.length, `Unexpected request: ${route}`);
@@ -1157,4 +1158,58 @@ test('a signed-in buyer reports a listing with a required reason', async t => {
   assert.deepEqual(JSON.parse(request.body), { reason: 'scam-or-fraud', comment: 'Asked for a deposit before showing the item.' });
   await act(async () => finish(201, { status: 'received', id: 'report-1' }));
   assert.ok(hasText(ui, 'A moderator will review this listing'));
+});
+
+test('saving a card updates details and unavailable favorites can still be removed', async t => {
+  const h = harness(token);
+  h.reply('me', 200, user);
+  const ui = await mount(t, h.App);
+  const collection = '/api/v1/me/favorites';
+  const itemPath = collection + '/' + listing.id;
+  const saved = status => ({ items: [{ id: listing.id, title: listing.title, status }], ownedListingIDs: [] });
+  h.reply(itemPath, 200, saved('active'));
+  await press(ui, 'Save ' + listing.title);
+  assert.equal(h.requests.find(r => r.url.endsWith(itemPath)).method, 'PUT');
+  const card = ui.container.queryAll(n => n.type === 'Pressable').find(n => text(n).includes(listing.title));
+  await act(async () => { card.props.onPress(); });
+  assert.ok(control(ui, 'Unsave ' + listing.title));
+  await press(ui, 'Back to marketplace');
+  h.reply(collection, 200, saved('sold'));
+  await press(ui, 'Saved');
+  assert.ok(hasText(ui, 'Unavailable (sold)'));
+  h.reply(itemPath, 200, { items: [], ownedListingIDs: [] });
+  await press(ui, 'Remove ' + listing.title);
+  assert.ok(hasText(ui, 'You have no saved listings.'));
+  assert.equal(h.requests.filter(r => r.url.endsWith(itemPath)).at(-1).method, 'DELETE');
+});
+
+test('old account saves remain accessible separately from guest and synced favorites', async t => {
+  const h = harness(token);
+  h.storage.set('saved_listings_' + user.id, JSON.stringify([listing.id]));
+  h.storage.set('saved_listings_guest', JSON.stringify(['guest-item']));
+  h.reply('me', 200, user);
+  const ui = await mount(t, h.App);
+  await press(ui, 'Saved');
+  assert.ok(hasText(ui, 'Previously saved on this device'));
+  assert.ok(hasText(ui, listing.title));
+  assert.ok(!h.requests.some(r => r.url.endsWith('/guest-item')));
+  assert.ok(!h.requests.some(r => r.method === 'PUT'));
+  await press(ui, 'Remove from device ' + listing.title);
+  assert.equal(h.storage.get('saved_listings_' + user.id), '[]');
+  assert.equal(h.storage.get('saved_listings_guest'), '["guest-item"]');
+  assert.ok(!h.requests.some(r => r.method === 'DELETE'));
+});
+
+test('the account favorites response hides buyer actions on your own public listing', async t => {
+  const h = harness(token);
+  h.reply('me', 200, user);
+  h.reply('/api/v1/me/favorites', 200, { items: [], ownedListingIDs: [listing.id] });
+  const ui = await mount(t, h.App);
+  const hidden = label => assert.equal(ui.container.queryAll(n => n.props?.accessibilityLabel === label).length, 0);
+  hidden('Save ' + listing.title);
+  await press(ui, listing.title);
+  hidden('Save ' + listing.title);
+  hidden('Message seller');
+  hidden('Make offer on ' + listing.title);
+  hidden('Report ' + listing.title);
 });

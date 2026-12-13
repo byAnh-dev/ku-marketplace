@@ -18,7 +18,8 @@ import { MarketplaceStateScreen } from './src/MarketplaceStateScreen';
 import { Action, Icon, TabBar, type Tab, u } from './src/MarketUI';
 import { MarketFeed } from './src/MarketFeed';
 import { ListingDetail } from './src/ListingDetail';
-import { SavedListings, useSavedListings } from './src/SavedListings';
+import { useFavorites } from './src/Favorites';
+import { SavedListings, useDeviceSaves } from './src/SavedListings';
 
 export default function App() {
   useFonts({
@@ -42,7 +43,7 @@ export default function App() {
     [restoreError, setRestoreError] = useState('');
   const [authError, setAuthError] = useState(''),
     [signingOut, setSigningOut] = useState(false);
-  const saved = useSavedListings(session?.user.id);
+  const device = useDeviceSaves(session?.user.id);
   useEffect(() => {
     let active = true;
     setRestoring(true);
@@ -69,6 +70,10 @@ export default function App() {
     setId(null);
     setGate('expired');
   }, []);
+  const favorites = useFavorites(session?.token, tab === 'Saved' && !id, tab === 'Listings', sessionExpired);
+  const saved = session ? favorites : device;
+  const owned = session ? favorites.owned : [];
+  const saving = !!session && (favorites.busy || !favorites.items);
   const poll = useMessageRefresh(session, sessionExpired);
   async function signOut() {
     if (!session) return;
@@ -175,6 +180,9 @@ export default function App() {
           onExpired={sessionExpired}
           back={() => setId(null)}
           saved={saved.ids.includes(id)}
+          own={owned.includes(id)}
+          saving={saving}
+          saveError={saved.error}
           toggle={() => saved.toggle(id)}
           contact={(listing, existing) => {
             if (!session) setGate('signIn');
@@ -202,7 +210,7 @@ export default function App() {
   else if (tab === 'Saved')
     content = (
       <>
-        <SavedListings ids={saved.ids} open={setId} toggle={saved.toggle} error={saved.error} retry={saved.retry} />
+        <SavedListings key={session?.token ?? 'guest'} device={device} account={session ? favorites : undefined} open={setId} />
         {footer}
       </>
     );
@@ -241,6 +249,8 @@ export default function App() {
           sort={sort}
           setSort={setSort}
           open={setId}
+          owned={owned}
+          saving={saving}
           saved={saved.ids}
           toggle={saved.toggle}
           notice={saved.error}

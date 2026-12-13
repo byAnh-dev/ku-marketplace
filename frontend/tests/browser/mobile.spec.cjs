@@ -110,7 +110,7 @@ test('browse, filter, view, publish and message on a phone', async ({ page, requ
     await tap(button('Sign In'));
     await page.getByLabel('KU email').fill(E2E_EMAIL);
     await page.getByLabel('Password', { exact: true }).fill(E2E_PASSWORD);
-    await tap(button('Log in'));
+    await tap(button('Log In'));
     await button('Message seller').waitFor();
     await back();
     await layout();

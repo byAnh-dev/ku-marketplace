@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, Text, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import type { useFavorites } from './Favorites';
 import { ApiError, detail, Listing } from './api';
 import { Action, asMoney, u } from './MarketUI';
 
 const emptyIDs: string[] = [];
-export function useSavedListings(owner?: string) {
+export function useDeviceSaves(owner?: string) {
   const key = 'saved_listings_' + (owner || 'guest');
   const [snapshot, setSnapshot] = useState<{ key: string; ids: string[] }>({ key: '', ids: [] });
   const [error, setError] = useState('');
@@ -58,19 +59,46 @@ export function useSavedListings(owner?: string) {
   }
   return { ids: snapshot.key === key ? snapshot.ids : emptyIDs, toggle, error, retry: () => retryRead((n) => n + 1) };
 }
-export function SavedListings({
-  ids,
-  open,
-  toggle,
-  retry,
-  error,
-}: {
-  ids: string[];
+type Props = {
+  device: ReturnType<typeof useDeviceSaves>;
+  account?: ReturnType<typeof useFavorites>;
   open: (id: string) => void;
-  toggle: (id: string) => void;
-  error: string;
-  retry: () => void;
-}) {
+};
+
+export function SavedListings({ device, account, open }: Props) {
+  const saved = account ?? device;
+  return (
+    <ScrollView contentContainerStyle={u.page}>
+      <Text accessibilityRole="header" style={u.heading}>Saved listings</Text>
+      {!!saved.error && <>
+        <Text accessibilityRole="alert" style={u.error}>{saved.error}</Text>
+        <Action label="Retry saved items" onPress={saved.retry} />
+      </>}
+      {account?.busy && <ActivityIndicator accessibilityLabel="Updating saved listings" />}
+      {account?.items?.length === 0 && !account.busy && !device.ids.length &&
+        <Text style={u.body}>You have no saved listings.</Text>}
+      {account?.items?.map(item => (
+        <View style={u.card} key={item.id}>
+          <Text style={u.title}>{item.title}</Text>
+          {item.status === 'active' ?
+            <Action label={'View ' + item.title} title="View listing" onPress={() => open(item.id)} /> :
+            <Text style={u.body}>Unavailable ({item.status})</Text>}
+          <Action label={'Remove ' + item.title} title="Remove from saved" disabled={account.busy}
+            onPress={() => account.toggle(item.id)} />
+        </View>
+      ))}
+      {account && device.ids.length > 0 && <>
+        <Text style={u.title}>Previously saved on this device</Text>
+        <Text style={u.small}>Open a listing and tap its heart to save it to your account.</Text>
+      </>}
+      {(!account || device.ids.length > 0) && <DeviceListings device={device} open={open} />}
+      {account && !!device.error && <Text accessibilityRole="alert" style={u.error}>{device.error}</Text>}
+    </ScrollView>
+  );
+}
+
+function DeviceListings({ device, open }: Pick<Props, 'device' | 'open'>) {
+  const { ids, toggle } = device;
   const [items, setItems] = useState<{ id: string; listing?: Listing; failed?: boolean }[]>([]);
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -93,42 +121,29 @@ export function SavedListings({
     });
     return () => abort.abort();
   }, [ids, attempt]);
-  return (
-    <ScrollView contentContainerStyle={u.page}>
-      <Text accessibilityRole="header" style={u.heading}>
-        Saved listings
-      </Text>
-      {!!error && (
-        <Text accessibilityRole="alert" style={u.error}>
-          {error}
+  return loading ? (
+    <ActivityIndicator />
+  ) : items.length === 0 ? (
+    <Text style={u.body}>Save a listing with the heart to find it here.</Text>
+  ) : (
+    items.map(({ id, listing, failed }) => (
+      <View style={u.card} key={id}>
+        <Text style={u.title}>
+          {listing?.title || (failed ? 'Could not load saved listing' : 'Listing unavailable')}
         </Text>
-      )}
-      {!!error && <Action label="Retry saved items" onPress={retry} />}
-      {loading ? (
-        <ActivityIndicator />
-      ) : items.length === 0 ? (
-        <Text style={u.body}>Save a listing with the heart to find it here.</Text>
-      ) : (
-        items.map(({ id, listing, failed }) => (
-          <View style={u.card} key={id}>
-            <Text style={u.title}>
-              {listing?.title || (failed ? 'Could not load saved listing' : 'Listing unavailable')}
-            </Text>
-            {listing && (
-              <>
-                <Text style={u.body}>{asMoney(listing.priceCents)}</Text>
-                <Action label={'View ' + listing.title} title="View listing" onPress={() => open(id)} />
-              </>
-            )}
-            {failed && <Action label="Try again" onPress={() => setAttempt((a) => a + 1)} />}
-            <Action
-              label={'Remove ' + (listing?.title || 'saved listing')}
-              title="Remove from saved"
-              onPress={() => toggle(id)}
-            />
-          </View>
-        ))
-      )}
-    </ScrollView>
+        {listing && (
+          <>
+            <Text style={u.body}>{asMoney(listing.priceCents)}</Text>
+            <Action label={'View ' + listing.title} title="View listing" onPress={() => open(id)} />
+          </>
+        )}
+        {failed && <Action label="Try again" onPress={() => setAttempt((a) => a + 1)} />}
+        <Action
+          label={'Remove from device ' + (listing?.title || 'saved listing')}
+          title="Remove from device"
+          onPress={() => toggle(id)}
+        />
+      </View>
+    ))
   );
 }

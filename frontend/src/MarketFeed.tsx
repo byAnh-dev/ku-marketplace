@@ -16,6 +16,8 @@ type Props = {
   sort: ListingSort;
   setSort: (v: ListingSort) => void;
   open: (id: string) => void;
+  owned: string[];
+  saving: boolean;
   saved: string[];
   toggle: (id: string) => void;
   notice?: string;
@@ -160,7 +162,8 @@ export function MarketFeed(p: Props) {
             </Pressable>
           )}
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.categories}>
+        <ScrollView horizontal={Platform.OS !== 'web'} showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[s.categories, Platform.OS === 'web' && u.wrap]}>
           {shortcuts.map(([glyph, v]) => {
             const active = v === (p.filters.category || 'All');
             const photo = result?.items.find((i) => i.category === v && i.photoURLs[0])?.photoURLs[0];
@@ -222,7 +225,8 @@ export function MarketFeed(p: Props) {
                     item={item}
                     open={() => p.open(item.id)}
                     saved={p.saved.includes(item.id)}
-                    toggle={() => p.toggle(item.id)}
+                    saving={p.saving}
+                    toggle={p.owned.includes(item.id) ? undefined : () => p.toggle(item.id)}
                   />
                 ))}
               </View>
@@ -320,12 +324,14 @@ function ListingCard({
   item,
   open,
   saved,
+  saving,
   toggle,
 }: {
   item: Listing;
   open: () => void;
   saved: boolean;
-  toggle: () => void;
+  saving: boolean;
+  toggle?: () => void;
 }) {
   return (
     <View style={s.card}>
@@ -350,7 +356,8 @@ function ListingCard({
           </Text>
         )}
       </Pressable>
-      <Pressable
+      {toggle && <Pressable
+        disabled={saving}
         accessibilityRole="button"
         accessibilityLabel={(saved ? 'Unsave ' : 'Save ') + item.title}
         accessibilityState={{ selected: saved }}
@@ -358,7 +365,7 @@ function ListingCard({
         style={s.heart}
       >
         <Icon name="Saved" color={saved ? colors.blue : colors.muted} size={16} />
-      </Pressable>
+      </Pressable>}
     </View>
   );
 }

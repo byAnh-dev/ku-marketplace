@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, detail, Listing, ownedListing, photoURL } from './api';
 import { MakeOffer, ReportListing } from './ListingActions';
-import { Platform } from 'react-native';
 import { postedLabel } from './dates';
 import { Conversation, inbox } from './messaging';
 import { Action, asMoney, colors, fonts, Icon, u } from './MarketUI';
@@ -15,10 +14,13 @@ type Props = {
   token?: string;
   onExpired: () => void;
   contact: (listing: Listing, thread?: Conversation) => void;
+  own: boolean;
+  saving: boolean;
+  saveError: string;
   saved: boolean;
   toggle: () => void;
 };
-export function ListingDetail({ id, back, ownerToken, token, onExpired, contact, saved, toggle }: Props) {
+export function ListingDetail({ id, back, ownerToken, token, onExpired, contact, own, saving, saveError, saved, toggle }: Props) {
   const [row, setRow] = useState<{ listing: Listing; status?: string }>(),
     [attempt, retry] = useState(0),
     [failure, fail] = useState<number>(),
@@ -89,10 +91,11 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
         <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={back} style={s.control}>
           <Icon name="Back" />
         </Pressable>
-        {item && !ownerToken && (
+        {item && !ownerToken && !own && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={(saved ? 'Unsave ' : 'Save ') + item.title}
+            disabled={saving}
             onPress={toggle}
             style={s.control}
           >
@@ -100,6 +103,7 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
           </Pressable>
         )}
       </View>
+      {!!saveError && <Text accessibilityRole="alert" style={u.error}>{saveError}</Text>}
       {failure === 404 ? (
         <Text style={u.body}>This listing is unavailable. It may have sold or been removed.</Text>
       ) : !item ? (
@@ -165,7 +169,7 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
           <View style={u.card}>
             <Text style={u.small}>Seller</Text>
             <Text style={u.title}>{item.sellerDisplayName}</Text>
-            {!ownerToken && (
+            {!ownerToken && !own && (
               <Action
                 kind="primary"
                 label={token ? 'Message seller' : 'Log in to message seller'}
@@ -174,7 +178,7 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
               />
             )}
           </View>
-          {!ownerToken && token && (
+          {!ownerToken && !own && token && (
             <View style={u.card}>
               <MakeOffer listing={item} token={token} onSessionExpired={onExpired} />
               <ReportListing listing={item} token={token} onSessionExpired={onExpired} />
@@ -209,8 +213,8 @@ const s = StyleSheet.create({
   image: { width: '100%', height: '100%' },
   empty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
   control: {
-    height: 40,
-    width: 40,
+    height: 44,
+    width: 44,
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 20,

@@ -2,6 +2,12 @@
 
 An iOS-first marketplace for University of Kansas students. This Team 19 starter has a Swift/Vapor HTTP API in `backend/` and an Expo/React Native TypeScript app in `frontend/`. Public browsing runs without credentials or cloud services. The catalog starts with two active sample items and one sold item.
 
+## Sprint 3 · Requirement 25 · Save favorite listings
+
+**3 story points · Priority 24.** Sign in and choose **Save** on another seller’s listing card or detail screen. Open **Saved** from the bottom navigation to return to the item. Sold, reserved and deleted items stay in this list with their status. Choose **Remove from saved** to remove an item. Guest saves stay on the device and are separate from account favorites. Earlier on-device saves for the same account remain accessible under **Previously saved on this device**. Open a listing and tap its heart to sync it.
+
+Favorites belong to the signed-in account and persist across devices. To verify, save an item, sign out and sign back in. The item should appear once in **Saved listings**. Unsaving it should remove it and restore the **Save** action on its active listing card.
+
 ## Sprint 3 · Requirement 17 · Mobile-responsive layout
 
 **8 story points · Priority 22.** As a student, I want to browse and manage marketplace items from my phone. This browser requirement depends on Requirement 16 and the Sprint 1 and Sprint 2 screens.
@@ -9,7 +15,7 @@ An iOS-first marketplace for University of Kansas students. This Team 19 starter
 | Surface | Acceptance criteria |
 | --- | --- |
 | Marketplace and item details | Browse from 360 CSS pixels wide without horizontal scrolling. Search, filters, sort order, prices and full item details stay reachable. Listing photos fit their container and preserve their aspect ratio. |
-| Dashboard, My Listings and listing forms | Signed-in students can reach Messages and My Listings from Dashboard. Navigation, prices, validation messages and actions fit narrow screens. Body text is readable at normal zoom. Buttons, links and form controls have at least 44 × 44 CSS pixels of touch area with space between them. |
+| Navigation, My Listings and listing forms | Signed-in students can reach Messages and My Listings from the bottom navigation. Navigation, prices, validation messages and actions fit narrow screens. Body text is readable at normal zoom. Buttons, links and form controls have at least 44 × 44 CSS pixels of touch area with space between them. |
 | Messaging | Students can read a thread and reach both the message field and Send while the software keyboard is open. |
 
 **Run the browser app.** From `frontend/`, run `npm ci` and `npm run build:web`. From the repository root, run `docker compose --profile web up --build` and open `http://localhost:8081`. The web server serves the exported app and forwards API and photo requests on the same origin. Set a base64-encoded 32-byte `PRIVATE_MESSAGE_KEY_BASE64` for messaging, as described in the backend README. The browser stores the session token for the current tab. Use the HTTPS site for phone testing, or forward the local port over USB on Android.
@@ -105,5 +111,5 @@ verification links with fictional accounts. Uploaded files persist in the
 the `marketplace-data` volume. Preserve both volumes when recreating containers.
 The HTTPS host remains deployment work. Before GTA handoff, deploy an HTTPS API, test the iOS
 simulator build against it, and record the Xcode, simulator and toolchain
-versions. Messaging, offers, favorites and moderation are outside this starter.
+versions.
 

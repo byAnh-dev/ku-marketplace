@@ -273,7 +273,7 @@ const s = StyleSheet.create({
     gap: 4,
     backgroundColor: '#e7eeff',
     borderRadius: 8,
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 10,
     paddingVertical: 8,
     justifyContent: 'center',
