@@ -20,21 +20,16 @@ final class OfferRecord: Model, @unchecked Sendable {
 
     init() {}
 
-    init(listingID: String, buyerID: UUID, sellerID: UUID, amountCents: Int,
-         note: String?, createdAt: Date = Date()) {
-        self.id = UUID()
-        self.listingID = listingID
-        self.buyerID = buyerID
-        self.sellerID = sellerID
-        self.amountCents = amountCents
-        self.note = note
-        self.status = OfferStatus.pending.rawValue
-        self.createdAt = createdAt
-    }
+    @Field(key: "conversation_id") var conversationID: UUID
+    @Field(key: "message_sequence") var messageSequence: Int
+    @Field(key: "proposer_id") var proposerID: UUID
+    @Field(key: "is_counter") var isCounter: Bool
+
+    var responderID: UUID { proposerID == buyerID ? sellerID : buyerID }
 }
 
 enum OfferStatus: String, Sendable {
-    case pending, accepted, declined, withdrawn
+    case pending, accepted, declined, withdrawn, countered, closed
 }
 
 struct CreateOffers: AsyncMigration {
@@ -63,6 +58,9 @@ struct CreateOffers: AsyncMigration {
 /// What the app renders in the offers list and on the listing details screen.
 struct OfferView: Content {
     let id: String
+    let conversationId: UUID
+    let isMine: Bool
+    let isCounter: Bool
     let listingID: String
     let listingTitle: String
     let amountCents: Int
@@ -73,12 +71,15 @@ struct OfferView: Content {
     /// Display name of the other party, from the viewer's perspective.
     let counterparty: String
 
-    init(offer: OfferRecord, listingTitle: String, counterparty: String) throws {
+    init(offer: OfferRecord, listingTitle: String, counterparty: String, viewer: UUID) throws {
+        conversationId = offer.conversationID
+        isMine = offer.proposerID == viewer
+        isCounter = offer.isCounter
         self.id = try offer.requireID().uuidString
         self.listingID = offer.listingID
         self.listingTitle = listingTitle
         self.amountCents = offer.amountCents
-        self.note = offer.note
+        self.note = try offer.note.map(MessageEncryption.decrypt)
         self.status = offer.status
         self.createdAt = offer.createdAt.ISO8601Format()
         self.decidedAt = offer.decidedAt?.ISO8601Format()

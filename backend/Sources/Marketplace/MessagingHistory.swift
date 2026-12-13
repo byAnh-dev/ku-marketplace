@@ -26,6 +26,7 @@ private struct HistoryQuery: Decodable {
 
 private struct HistoryPage: Content {
     let items: [MessageView]
+    let offers: [OfferView]
     let hasOlder: Bool
     let hasNewer: Bool
     let blockedByMe: Bool
@@ -162,13 +163,6 @@ func registerMessagingHistory(_ secured: RoutesBuilder) {
                 messages.reverse()
             }
 
-            let items = try messages.map {
-                try MessageView(
-                    $0,
-                    senderName: $0.joined(Account.self).displayName
-                )
-            }
-
             guard let bounds = try await sql.raw("""
                 SELECT
                     (
@@ -199,6 +193,21 @@ func registerMessagingHistory(_ secured: RoutesBuilder) {
                 on: db
             )
 
+            // A poll may contain no new messages even though another buyer won.
+            // Return the current decisions separately so loaded cards can update.
+            let rows = try await OfferRecord.query(on: db)
+                .filter(\.$conversationID == id).sort(\.$messageSequence, .ascending).all()
+            let peerName = rows.isEmpty ? "" : try await Account.find(peer, on: db)?.displayName ?? "Student"
+            let offers = try rows.map {
+                try OfferView(offer: $0, listingTitle: listing.title, counterparty: peerName, viewer: actor)
+            }
+            let bySequence = Dictionary(uniqueKeysWithValues: zip(rows.map(\.messageSequence), offers))
+            let items = try messages.map { row in
+                var item = try MessageView(row, senderName: row.joined(Account.self).displayName)
+                item.offer = bySequence[item.sequence]
+                return item
+            }
+
             let hasOlder = items.first.map {
                 (bounds.oldest ?? $0.sequence) < $0.sequence
             } ?? (
@@ -215,6 +224,7 @@ func registerMessagingHistory(_ secured: RoutesBuilder) {
 
             return HistoryPage(
                 items: items,
+                offers: offers,
                 hasOlder: hasOlder,
                 hasNewer: hasNewer,
                 blockedByMe: blocks.blockedByMe,

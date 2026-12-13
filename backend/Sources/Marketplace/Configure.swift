@@ -73,6 +73,7 @@ func configureApplication(
     app.migrations.add(AddAccountModeration())
     app.migrations.add(CreateReports())
     app.migrations.add(CreateOffers())
+    app.migrations.add(LinkOffersToMessages())
     app.migrations.add(CreateFavorites())
 
     try await app.autoMigrate()

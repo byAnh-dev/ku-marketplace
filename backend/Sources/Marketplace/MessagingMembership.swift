@@ -67,6 +67,7 @@ func memberConversation(
 }
 
 struct MessageView: Content {
+    var offer: OfferView?
     let sequence: Int
     let clientMessageId: UUID
     let senderId: UUID

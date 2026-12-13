@@ -1,5 +1,6 @@
 @testable import Marketplace
 import Fluent
+import FluentSQL
 import Foundation
 import Testing
 import VaporTesting
@@ -245,6 +246,40 @@ import VaporTesting
             }
             let throttled = try await offer(app, token: buyer.token, listing: listings[5].id, amount: 500)
             #expect(throttled.status == .tooManyRequests, "a sixth offer inside ten minutes must be throttled")
+        }
+    }
+
+    @Test func previousOffersBecomePrivateCardsAndCloseWhenBlocked() async throws {
+        try await withApp(configure: { app in _ = try await configureApplication(app, seedListings: []) }) { app in
+            let seller = try await account(app, email: "old-seller@ku.edu")
+            let buyer = try await account(app, email: "old-buyer@ku.edu")
+            let listing = try await publish(app, token: seller.token)
+            let id = UUID()
+            let upgrade = LinkOffersToMessages()
+            try await upgrade.revert(on: app.db)
+            let sql = try #require(app.db as? any SQLDatabase)
+            try await sql.raw("""
+                INSERT INTO offers (id, listing_id, buyer_id, seller_id, amount_cents, note, status, created_at)
+                VALUES (\(bind: id), \(bind: listing.id), \(bind: buyer.id), \(bind: seller.id),
+                        3750, 'Pick up at noon', 'pending', 1735689600.0)
+                """).run()
+            try await upgrade.prepare(on: app.db)
+            let migrated = try await board(app, token: seller.token)
+            let view = try #require(migrated.received.first)
+            #expect(view.id == id.uuidString)
+            #expect(view.note == "Pick up at noon")
+            #expect(view.createdAt == "2025-01-01T00:00:00Z")
+            #expect(!view.isMine)
+            let stored = try await OfferRecord.find(id, on: app.db)
+            #expect(MessageEncryption.isEncrypted(stored?.note ?? ""))
+            let thread = try await MessageRecord.query(on: app.db).filter(\.$conversationID == view.conversationId).all()
+            #expect(thread.count == 1)
+            #expect(thread.first?.recipientID == seller.id)
+            _ = try await setUserBlock(true, actor: buyer.id, peer: seller.id, on: app.db)
+            let after = try await board(app, token: seller.token)
+            #expect(after.received.first?.status == "closed")
+            let response = try await act(app, token: seller.token, path: "api/v1/offers/\(id)/accept")
+            #expect(response.status == .conflict)
         }
     }
 }

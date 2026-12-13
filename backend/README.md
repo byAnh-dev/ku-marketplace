@@ -166,20 +166,30 @@ Sprint 1 records.
 
 ## Offers
 
-Requirement 27/28. `POST /api/v1/listings/:id/offers` with `{ amountCents, note? }`
-creates a pending offer. The caller must be verified, must not own the listing,
-must not be blocked in either direction, and the listing must be `active` — a
-reserved or sold listing takes no new offers. The amount must be within
-$0.01–$100,000 and never above the asking price; the note is capped at 500
-characters. One pending offer per buyer per listing (`409` otherwise), and five
-offers per rolling ten minutes (`429` with the wait time in the message).
+A verified buyer can post an offer using `POST /api/v1/listings/:id/offers`
+with `{ amountCents, note? }`. The amount must be positive and at most the
+asking price. The optional note accepts up to 500 characters. Each participant
+may propose up to five amounts per ten minutes, including counters. Each buyer
+can have one pending amount per active listing.
 
-`GET /api/v1/me/offers` returns `{ received, sent }` with the listing title, the
-other party's display name and ISO 8601 timestamps. Buyers withdraw with
-`POST /api/v1/offers/:id/withdraw`; sellers decline or accept with
-`POST /api/v1/offers/:id/decline` and `/accept`. Only the seller may decide, only
-the buyer may withdraw, and only while the offer is pending; anything else is
-`404` (not yours) or `409` (already decided).
+The API creates or reuses the private buyer/seller conversation and writes
+an encrypted message in the same transaction. The response includes
+`conversationId`, `isMine` (the viewer proposed this amount), and `isCounter`.
+The original message has an `offer` object. History pages also include
+`offers` so polling can refresh old cards after a decision. Plain chat text
+never becomes an actionable offer. The existing unread and read routes apply.
+
+The recipient may post to `/api/v1/offers/:id/accept`, `/decline`, or `/counter`.
+A counter uses the creation body with a different amount, marks the previous
+card countered, and switches who may decide. Only the current proposer may
+post to `/withdraw`. Unrelated accounts get 404. Stale decisions return 409.
+`GET /api/v1/me/offers` groups entries by listing role (`received` for sellers
+and `sent` for buyers), including both directions of a negotiation.
+
+Blocking either party closes pending proposals between the two. Manual
+reservation, sale, and removal close pending proposals without deleting history.
+Back up SQLite before upgrading. Migration links earlier offers to their
+conversations and encrypts notes using the existing private message key.
 
 Accepting runs in one transaction: the offer is accepted with a decision
 timestamp, every other pending offer on that listing is declined, and the
