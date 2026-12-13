@@ -32,6 +32,12 @@ func currentSession(_ req: Request) async throws -> (Account, AuthCredential) {
           account.verified else {
         throw Abort(.unauthorized, reason: "Authentication required.")
     }
+
+    // A suspended seller loses every authenticated route until a moderator
+    // reverses it, which is what "suspended" has to mean to be useful.
+    if account.suspendedAt != nil {
+        throw Abort(.forbidden, reason: "This account is suspended. Contact a moderator.")
+    }
     return (account, credential)
 }
 

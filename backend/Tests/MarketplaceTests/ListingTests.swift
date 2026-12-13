@@ -249,7 +249,7 @@ private struct PublishBody: Content {
             #expect(response.headers.first(name: .location) == "/api/v1/listings/\(listing.id)")
             #expect(listing.title == "Desk lamp")            // trimmed
             #expect(listing.sellerDisplayName == "Alice")     // session, not the body
-            #expect(listing.pickupArea == "Campus")           // documented default
+            #expect(listing.pickupArea == "To be arranged")   // documented default
             #expect(listing.id != "forged")                   // server-minted id
             #expect(listing.photoURLs.isEmpty)                // photos belong to the upload feature
 
@@ -286,7 +286,7 @@ private struct PublishBody: Content {
             let edited = try await app.testing().sendRequest(.PATCH, "api/v1/listings/active", beforeRequest: { req in
                 req.headers.add(name: .ifMatch, value: "initial")
                 try req.content.encode(PublishBody(title: "  Updated desk  ", description: "Updated description", priceCents: 1999,
-                    category: "Furniture", condition: "fair", pickupArea: "Forged pickup", sellerDisplayName: "Mallory",
+                    category: "Furniture", condition: "fair", pickupArea: "Kansas Union", sellerDisplayName: "Mallory",
                     ownerID: "bob", id: "forged", status: "sold"))
             })
             #expect(edited.status == .ok)
@@ -298,7 +298,7 @@ private struct PublishBody: Content {
             #expect(owned.listing.condition == "Fair")
             #expect(owned.listing.category == "Furniture")
             #expect(owned.listing.id == "active")
-            #expect(owned.listing.pickupArea == "Campus")
+            #expect(owned.listing.pickupArea == "Kansas Union")
             #expect(owned.listing.sellerDisplayName == "Same display name")
             #expect(owned.status == .active)
             let after = try #require(try await ListingRecord.query(on: app.db).filter(\.$listingID == "active").first())

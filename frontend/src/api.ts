@@ -1,7 +1,7 @@
 import { Platform } from 'react-native';
 
 const host = Platform.OS === 'android' ? '10.0.2.2' : '127.0.0.1';
-export const apiBase = (process.env.EXPO_PUBLIC_API_URL || `http://${host}:8080`).replace(/\/+$/, '');
+export const apiBase = (process.env.EXPO_PUBLIC_API_URL || (Platform.OS === 'web' ? '' : `http://${host}:8080`)).replace(/\/+$/, '');
 
 export type Listing = {
   id: string; title: string; description: string; priceCents: number; condition: string;
@@ -22,7 +22,7 @@ export type CreateListingBody = {
   title: string; description: string; priceCents: number;
   category: string; condition: string; pickupArea: string;
 };
-export type PickedPhoto = { uri: string };
+export type PickedPhoto = { uri: string; file?: Blob };
 
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly fieldErrors: Record<string, string> = {}, readonly retryAfterSeconds?: number) {
@@ -108,11 +108,55 @@ export async function authenticatedRequest<T>(path: string, token: string, body?
   }
 }
 
+export type OfferStatus = 'pending' | 'accepted' | 'declined' | 'withdrawn';
+export type OfferView = {
+  id: string; listingID: string; listingTitle: string; amountCents: number; note?: string | null;
+  status: OfferStatus; createdAt: string; decidedAt?: string | null; counterparty: string;
+};
+export type OffersBoard = { received: OfferView[]; sent: OfferView[] };
+export type AcceptedOffer = { offer: OfferView; listing: Listing; revision: string };
+
+export const makeOffer = (listingID: string, amountCents: number, note: string, token: string) =>
+  authenticatedRequest<OfferView>(`listings/${encodeURIComponent(listingID)}/offers`, token,
+    JSON.stringify({ amountCents, note: note.trim() ? note.trim() : null }));
+
+export const myOffers = (token: string, signal: AbortSignal) =>
+  authenticatedRequest<OffersBoard>('me/offers', token, undefined, signal);
+
+export const withdrawOffer = (id: string, token: string) =>
+  authenticatedRequest<OfferView>(`offers/${encodeURIComponent(id)}/withdraw`, token, undefined, undefined, { method: 'POST' });
+
+export const acceptOffer = (id: string, token: string) =>
+  authenticatedRequest<AcceptedOffer>(`offers/${encodeURIComponent(id)}/accept`, token, undefined, undefined, { method: 'POST' });
+
+export const declineOffer = (id: string, token: string) =>
+  authenticatedRequest<OfferView>(`offers/${encodeURIComponent(id)}/decline`, token, undefined, undefined, { method: 'POST' });
+
+export type RulesSection = { title: string; items: string[] };
+export type RulesPage = {
+  lastUpdated: string; paymentDisclaimer: string; meetingSafety: string[]; sections: RulesSection[];
+};
+export const reportReasons = ['prohibited-item', 'scam-or-fraud', 'harassment', 'spam', 'other'] as const;
+export type ReportReason = typeof reportReasons[number];
+
+export async function rules(signal: AbortSignal): Promise<RulesPage> {
+  const response = await fetch(`${apiBase}/api/v1/rules`, { signal });
+  if (!response.ok) throw new ApiError(response.status, 'The rules could not load.');
+  return response.json();
+}
+
+export const reportListing = (listingID: string, reason: ReportReason, comment: string, token: string) =>
+  authenticatedRequest<{ status: string; id: string }>(`listings/${encodeURIComponent(listingID)}/reports`, token,
+    JSON.stringify({ reason, comment: comment.trim() ? comment.trim() : null }));
+
 export const myListings = (token: string, signal: AbortSignal) => authenticatedRequest<OwnedListing[]>('me/listings', token, undefined, signal);
 export const ownedListing = (id: string, token: string, signal: AbortSignal) =>
   authenticatedRequest<OwnedListing>(`me/listings/${encodeURIComponent(id)}`, token, undefined, signal);
 export const editListing = (id: string, draft: CreateListingBody, revision: string, token: string) =>
   authenticatedRequest<OwnedListing>(`listings/${encodeURIComponent(id)}`, token, JSON.stringify(draft), undefined, { revision });
+export const setListingStatus = (id: string, status: 'active' | 'reserved' | 'sold', revision: string, token: string) =>
+  authenticatedRequest<OwnedListing>(`listings/${encodeURIComponent(id)}/status`, token, JSON.stringify({ status }), undefined,
+    { revision, method: 'POST' });
 export const markListingSold = (id: string, revision: string, token: string) =>
   authenticatedRequest<OwnedListing>(`listings/${encodeURIComponent(id)}/sold`, token, undefined, undefined, { revision, method: 'POST' });
 export const deleteListing = (id: string, revision: string, token: string) =>

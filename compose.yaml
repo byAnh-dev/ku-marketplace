@@ -18,6 +18,16 @@ services:
       - marketplace-data:/data
       - marketplace-uploads:/app/Public/uploads
 
+  web:
+    image: caddy:2-alpine
+    profiles: [web]
+    depends_on: [api]
+    ports:
+      - "${WEB_PORT:-8081}:80"
+    volumes:
+      - ./frontend/dist:/srv:ro
+      - ./frontend/Caddyfile:/etc/caddy/Caddyfile:ro
+
 volumes:
   marketplace-data:
   marketplace-uploads:

@@ -14,6 +14,9 @@ function createAppLoader({ modules, globals = {} }) {
   const cache = new Map();
   function load(file) {
     if (['.svg', '.png', '.ttf'].includes(path.extname(file))) return file;
+    if (!path.extname(file) && modules['react-native']?.Platform.OS === 'web' && fs.existsSync(file + '.web.ts')) {
+      file += '.web.ts';
+    }
     if (!path.extname(file)) file += fs.existsSync(`${file}.ts`) ? '.ts' : '.tsx';
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} };

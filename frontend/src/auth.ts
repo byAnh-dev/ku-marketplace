@@ -1,15 +1,7 @@
-import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
+import * as credentials from './sessionStore';
 import { apiBase } from './api';
 
 const sessionKey = 'ku_marketplace_session';
-// Browsers have no native keychain. Keep the web credential only in this page.
-let webToken: string | null = null;
-const credentials = Platform.OS === 'web' ? {
-  async getItemAsync(_key: string) { return webToken; },
-  async setItemAsync(_key: string, token: string) { webToken = token; },
-  async deleteItemAsync(_key: string) { webToken = null; },
-} : SecureStore;
 export type PublicUser = { id: string; displayName: string; email: string; verified: boolean };
 export type Session = { token: string; user: PublicUser };
 type AccountResponse = { ok: boolean; status: number; data: unknown };

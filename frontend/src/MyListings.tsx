@@ -19,7 +19,8 @@ import { Action, Chip, Icon, Sheet, TabBar, type Tab, asMoney, u } from './Marke
 import { MarketplaceStateScreen } from './MarketplaceStateScreen';
 import { Image } from 'react-native';
 import { photoThumbnailURL } from './api';
-import { listingConditions } from './listingChoices';
+import { OffersScreen } from './OffersScreen';
+import { listingConditions, pickupLocations } from './listingChoices';
 
 type Props = {
   token: string;
@@ -42,6 +43,7 @@ export function MyListings({ token, displayName, footer, onBack, onOpen, onViewO
   const [managing, setManaging] = useState(false);
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState<string | null>(null);
+  const [offers, setOffers] = useState(false);
   const [creating, setCreating] = useState(false);
   const [selected, setSelected] = useState<Listing | null>(null);
   useEffect(() => {
@@ -73,6 +75,9 @@ export function MyListings({ token, displayName, footer, onBack, onOpen, onViewO
     setAttempt((n) => n + 1);
   }
 
+  if (offers)
+    return <OffersScreen token={token} onSessionExpired={onSessionExpired}
+      onBack={() => { setOffers(false); backToList(); }} />;
   if (editing)
     return (
       <EditListing
@@ -107,7 +112,7 @@ export function MyListings({ token, displayName, footer, onBack, onOpen, onViewO
   const rows = state.phase === 'ready' ? state.rows : [];
   const active = rows.filter((r) => r.status === 'active'),
     sold = rows.filter((r) => r.status === 'sold');
-  const shown = section === 'Active' ? active : section === 'Sold' ? sold : rows;
+  const shown = section === 'All' ? rows : rows.filter((r) => r.status === section.toLowerCase());
   if (state.phase === 'error' && !state.expired)
     return <MarketplaceStateScreen kind="error" onAction={() => setAttempt((n) => n + 1)} />;
   if (state.phase === 'error' && state.expired)
@@ -152,8 +157,9 @@ export function MyListings({ token, displayName, footer, onBack, onOpen, onViewO
             ))}
           </View>
         </View>
+        <Action label="Offers" disabled={managing} onPress={() => setOffers(true)} />
         <View style={u.wrap}>
-          {['All', 'Active', 'Sold'].map((v) => (
+          {['All', 'Active', 'Reserved', 'Sold'].map((v) => (
             <Chip
               key={v}
               label={v + ' listings'}
@@ -201,7 +207,7 @@ export function MyListings({ token, displayName, footer, onBack, onOpen, onViewO
                       }
                     : current,
                 );
-                setNotice(updated.status === 'deleted' ? 'Listing deleted.' : 'Listing marked as sold.');
+                setNotice(updated.status === 'deleted' ? 'Listing deleted.' : 'Listing marked as ' + updated.status + '.');
               }}
             />
           ))
@@ -298,7 +304,7 @@ function listingErrors(draft: CreateListingBody, price: string): Record<string, 
   checkText('title', 'Title', 120);
   checkText('description', 'Description', 2000);
   checkText('category', 'Category', 50);
-  checkText('pickupArea', 'Pickup area', 80);
+  if (!pickupLocations.includes(draft.pickupArea)) errors.pickupArea = 'Choose a pickup location.';
   if (!conditions.includes(draft.condition)) errors.condition = 'Choose a condition.';
   if (!price) errors.priceCents = 'Price is required.';
   else if (!/^\d+(\.\d{1,2})?$/.test(price))
@@ -331,7 +337,7 @@ function ListingForm({
   const [price, setPrice] = useState(initial ? (initial.listing.priceCents / 100).toFixed(2) : '');
   const [category, setCategory] = useState(initial?.listing.category ?? '');
   const [condition, setCondition] = useState(initial?.listing.condition ?? 'Good');
-  const [pickupArea, setPickupArea] = useState(initial?.listing.pickupArea ?? '');
+  const [pickupArea, setPickupArea] = useState(initial?.listing.pickupArea || pickupLocations[0]);
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -369,7 +375,7 @@ function ListingForm({
         : await createListing(
             draft,
             token,
-            photos.map((photo) => new File(photo.uri)),
+            photos.map((photo) => photo.file ?? new File(photo.uri)),
           );
       onSaved(listing);
     } catch (failure) {
@@ -411,7 +417,7 @@ function ListingForm({
   }
   function changeTab(tab: Tab) {
     if (busy || picking) return;
-    if (title || description || price || category || pickupArea || condition !== 'Good' || photos.length) {
+    if (title || description || price || category || pickupArea !== pickupLocations[0] || condition !== 'Good' || photos.length) {
       setDestination(tab);
       return;
     }

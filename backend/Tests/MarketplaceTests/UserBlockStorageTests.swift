@@ -19,6 +19,8 @@ import VaporTesting
         func configure(_ app: Application) async throws {
             app.databases.use(.sqlite(.file(database)), as: .sqlite)
             app.migrations.add(CreateMarketplaceUsers())
+            // Accounts carry moderation fields now, so a partial test schema must too.
+            app.migrations.add(AddAccountModeration())
             app.migrations.add(CreateUserBlocks())
             try await app.autoMigrate()
         }

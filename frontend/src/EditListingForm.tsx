@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { ScrollView, Text, TextInput, View } from 'react-native';
 import { Action, Chip, u } from './MarketUI';
 import { marketplaceCategories } from './MarketFeed';
-import { listingConditions } from './listingChoices';
+import { listingConditions, pickupLocations } from './listingChoices';
 
 type Props = {
   title: string;
@@ -66,7 +66,7 @@ export function EditListingForm(p: Props) {
     );
   }
   return (
-    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[u.page, { paddingTop: 44, gap: 22 }]}>
+    <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={[u.page, { paddingTop: 44, gap: 22 }]}>
       <View style={u.between}>
         <Action
           label={p.creating ? 'Back to my listings' : 'Cancel'}
@@ -156,25 +156,17 @@ export function EditListingForm(p: Props) {
       <View style={{ gap: 8 }}>
         <Text style={u.label}>Pickup area (KU Campus)</Text>
         <View style={u.wrap}>
-          {['Daisy Hill Dorms', 'KU Union', 'Anschutz Library', 'Wescoe Beach'].map((v) => (
+          {pickupLocations.map((v) => (
             <Chip
               key={v}
-              label={v}
+              label={v === p.pickupArea ? v + ' (selected)' : v}
+              title={v}
               disabled={p.busy || !!p.inactive}
               selected={v === p.pickupArea}
               onPress={() => p.setPickupArea(v)}
             />
           ))}
         </View>
-        <TextInput
-          accessibilityLabel="Pickup area"
-          placeholder="Other campus location"
-          value={p.pickupArea}
-          onChangeText={p.setPickupArea}
-          editable={!p.busy && !p.inactive}
-          style={u.input}
-          maxLength={80}
-        />
       </View>
       {!p.creating && p.photos}
       <Text style={u.small}>Safety first: arrange pickup at a public campus location.</Text>

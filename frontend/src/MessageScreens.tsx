@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { uuid } from 'expo';
+import { messageId } from './messageId';
 import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import { ApiError, photoURL, type Listing } from './api';
@@ -278,7 +278,7 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
     if (inFlight.current || !state.canMessage || retryAt > Date.now() || !draft.trim()) return;
     inFlight.current = true; setBusy(true); setSendError('');
     try {
-      if (pending.current?.body !== draft) pending.current = { body: draft, key: uuid.v4() };
+      if (pending.current?.body !== draft) pending.current = { body: draft, key: messageId() };
       const to = id ? { conversationId: id } : { listingId: screen.kind === 'new' ? screen.listing.id : screen.conversation.listingId };
       const result = await sendMessage(session.token, to, draft, pending.current.key);
       if (!mounted.current) return;
@@ -338,7 +338,7 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
         : isInactive && <Text style={s.listingLabel}>History is read-only.</Text>}</View>}
     {!!historyError && <Pressable accessibilityRole="button" onPress={poll.refresh} style={s.centerButton}><Text accessibilityRole="alert" style={s.error}>{historyError} · Retry</Text></Pressable>}
     {hasOlder && <Pressable accessibilityRole="button" onPress={loadOlder} disabled={olderBusy} style={s.centerButton}><Text style={s.link}>Load older messages</Text></Pressable>}
-    <FlatList style={s.flex} contentContainerStyle={s.history} inverted data={reversed} keyExtractor={item => String(item.sequence)}
+    <FlatList keyboardShouldPersistTaps="handled" style={s.flex} contentContainerStyle={s.history} inverted data={reversed} keyExtractor={item => String(item.sequence)}
       maintainVisibleContentPosition={{ minIndexForVisible: 0 }} viewabilityConfig={viewabilityConfig} onViewableItemsChanged={onViewableItemsChanged}
       ListHeaderComponent={pendingSend && !messages.some(message => message.clientMessageId === pendingSend.key) ? <View style={s.sentWrap}>
         <View style={[s.bubble, s.sentBubble]}><Text style={s.sentText}>{pendingSend.body}</Text></View>
@@ -383,7 +383,7 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
 }
 
 const regular = 'PlusJakartaSans_400Regular', semibold = 'PlusJakartaSans_600SemiBold', bold = 'PlusJakartaSans_700Bold';
-const topInset = Platform.OS === 'web' ? 59 : 0;
+const topInset = 0;
 const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: 'white' }, flex: { flex: 1 },
   background: { position: 'absolute', width: '100%', height: '100%', top: 0, left: 0 },

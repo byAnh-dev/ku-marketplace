@@ -58,7 +58,7 @@ import VaporTesting
         let response = try await app.testing().sendRequest(.POST, "api/v1/listings", beforeRequest: { req in
             req.headers.bearerAuthorization = .init(token: token)
             try req.content.encode(CreateListingBody(title: title, description: description, priceCents: 2750,
-                                                    category: "Furniture", condition: "Like new", pickupArea: "West campus"))
+                                                    category: "Furniture", condition: "Like new", pickupArea: "Watson Library"))
         })
         try #require(response.status == .created)
         let listing = try response.content.decode(Listing.self)
@@ -192,6 +192,8 @@ import VaporTesting
         try await withApp(configure: { app in
             app.databases.use(.sqlite(.file(database)), as: .sqlite)
             app.migrations.add(CreateMarketplaceUsers())
+            // Accounts carry moderation fields now, so a partial test schema must too.
+            app.migrations.add(AddAccountModeration())
             try await app.autoMigrate()
         }) { app in
             original = try await legacyAccount(app, email: "upgrade@ku.edu")
@@ -234,6 +236,8 @@ import VaporTesting
         try await withApp(configure: { app in
             app.databases.use(.sqlite(.file(database)), as: .sqlite)
             app.migrations.add(CreateMarketplaceUsers())
+            // Accounts carry moderation fields now, so a partial test schema must too.
+            app.migrations.add(AddAccountModeration())
             try await app.autoMigrate()
             // Simulate a stop after prepare commits but before Fluent records completion.
             // Deliberately do not register this migration with the migrator.
@@ -270,6 +274,8 @@ import VaporTesting
         try await withApp(configure: { app in
             app.databases.use(.sqlite(.file(database)), as: .sqlite)
             app.migrations.add(CreateMarketplaceUsers())
+            // Accounts carry moderation fields now, so a partial test schema must too.
+            app.migrations.add(AddAccountModeration())
             app.migrations.add(CreateListings(seedRows: []))
             try await app.autoMigrate()
             configureRoutes(app, catalog: Catalog(database: app.db))
@@ -294,7 +300,7 @@ import VaporTesting
                     req.headers.bearerAuthorization = .init(token: token)
                     req.headers.add(name: .ifMatch, value: "initial")
                     try req.content.encode(CreateListingBody(title: "Edited after upgrade", description: "Still persistent", priceCents: 3250,
-                        category: "Furniture", condition: "Good", pickupArea: nil))
+                        category: "Furniture", condition: "Good", pickupArea: "Watson Library"))
                 })
                 #expect(edited.status == expected)
                 if expected == .ok { savedRevision = try edited.content.decode(OwnedListing.self).revision }
@@ -309,7 +315,7 @@ import VaporTesting
             #expect(record.title == "Edited after upgrade")
             #expect(record.priceCents == 3250)
             #expect(record.ownerID == seller.user.id.uuidString)
-            #expect(record.pickupArea == "West campus")
+            #expect(record.pickupArea == "Watson Library")
             let loaded = try await get(app, "api/v1/me/listings/\(id)", token: seller.token)
             #expect(try loaded.content.decode(OwnedListing.self).revision == revision)
             let stale = try await app.testing().sendRequest(.PATCH, "api/v1/listings/\(id)", beforeRequest: { req in

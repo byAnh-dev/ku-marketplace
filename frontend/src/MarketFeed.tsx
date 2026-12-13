@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Listing, ListingFilters, ListingPage, ListingSort, photoThumbnailURL, search } from './api';
 import { postedLabel } from './dates';
 import { listingCategories, listingConditions } from './listingChoices';
@@ -20,6 +20,7 @@ type Props = {
   toggle: (id: string) => void;
   notice?: string;
   sessionNotice?: React.ReactNode;
+  openRules: () => void;
   profile: () => void;
   messages: () => void;
   name?: string;
@@ -184,7 +185,7 @@ export function MarketFeed(p: Props) {
             );
           })}
         </ScrollView>
-        <View style={u.between}>
+        <View style={[u.between, { flexWrap: 'wrap' }]}>
           <View style={u.row}>
             <Chip
               label="Filters"
@@ -192,11 +193,17 @@ export function MarketFeed(p: Props) {
               onPress={showFilters}
               selected={!!count}
             />
-            <Chip
+            {Platform.OS === 'web' ? (
+              <label className="market-sort">Sort by
+                <select value={p.sort} onChange={event => { setPage(1); p.setSort(event.currentTarget.value as ListingSort); }}>
+                  {sortOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+            ) : <Chip
               label="Sort"
               title={sortOptions.find(([v]) => v === p.sort)?.[1] + ' ↓'}
               onPress={() => setSheet('sort')}
-            />
+            />}
           </View>
           <Text style={u.small}>
             {count ? count + ' applied' : result ? result.items.length + (result.hasMore ? '+' : '') + ' listings' : ''}
@@ -235,6 +242,7 @@ export function MarketFeed(p: Props) {
             </>
           )
         )}
+        <Action label="Marketplace rules" kind="quiet" onPress={p.openRules} />
       </ScrollView>
       {sheet === 'filters' && (
         <Sheet title="Filters" onClose={() => setSheet(null)}>
@@ -250,7 +258,7 @@ export function MarketFeed(p: Props) {
             ))}
           </View>
           <Text style={u.label}>Price</Text>
-          <View style={u.row}>
+          <View testID="price-range" style={u.row}>
             {(['min', 'max'] as const).map((k) => (
               <View key={k} style={{ flex: 1, gap: 4 }}>
                 <Text style={u.small}>{k === 'min' ? 'Min' : 'Max'}</Text>
@@ -324,7 +332,7 @@ function ListingCard({
       <Pressable accessibilityRole="button" accessibilityLabel={item.title} onPress={open}>
         <View style={s.cover}>
           {item.photoURLs[0] ? (
-            <Image source={{ uri: photoThumbnailURL(item.photoURLs[0]) }} style={s.photo} />
+            <Image resizeMode="contain" source={{ uri: photoThumbnailURL(item.photoURLs[0]) }} style={s.photo} />
           ) : (
             <Icon name="Box" color={colors.muted} size={32} />
           )}

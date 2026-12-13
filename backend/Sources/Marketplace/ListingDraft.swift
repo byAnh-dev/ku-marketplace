@@ -61,10 +61,12 @@ struct ListingDraft {
             fields["priceCents"] = "Price must be between $0.01 and $100,000.00."
         }
 
-        let pickupArea = trimmed(body.pickupArea)
-        if pickupArea.count > 80 { fields["pickupArea"] = "Pickup area must be 80 characters or fewer." }
+        let pickupArea = PickupLocations.canonical(trimmed(body.pickupArea))
+        if pickupArea == nil {
+            fields["pickupArea"] = "Pickup must be one of the approved public locations."
+        }
 
-        guard fields.isEmpty, let condition, let priceCents else {
+        guard fields.isEmpty, let condition, let priceCents, let pickupArea else {
             throw ListingFieldErrors(fields: fields)
         }
 
@@ -73,6 +75,6 @@ struct ListingDraft {
         self.category = category
         self.condition = condition
         self.priceCents = priceCents
-        self.pickupArea = pickupArea.isEmpty ? "Campus" : pickupArea
+        self.pickupArea = pickupArea
     }
 }

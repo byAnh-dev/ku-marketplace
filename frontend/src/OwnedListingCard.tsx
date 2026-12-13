@@ -7,7 +7,7 @@ import {
   PlusJakartaSans_500Medium,
   PlusJakartaSans_700Bold,
 } from '@expo-google-fonts/plus-jakarta-sans';
-import { ApiError, deleteListing, Listing, markListingSold, OwnedListing, photoThumbnailURL } from './api';
+import { ApiError, deleteListing, Listing, markListingSold, setListingStatus, OwnedListing, photoThumbnailURL } from './api';
 import { Sheet, asMoney, u } from './MarketUI';
 import { formatDate, postedLabel } from './dates';
 
@@ -41,15 +41,16 @@ export function OwnedListingCard(p: Props) {
   };
   const locked = p.disabled || busy;
 
-  async function confirm() {
-    if (!confirmation || inFlight.current || locked || stale) return;
+  async function update(target: OwnedListing['status']) {
+    if (inFlight.current || locked || stale) return;
     inFlight.current = true;
     setBusy(true);
     p.onBusy(true);
     setError('');
     try {
-      const action = confirmation === 'sold' ? markListingSold : deleteListing;
-      const updated = await action(listing.id, p.item.revision, p.token);
+      const updated = target === 'deleted' ? await deleteListing(listing.id, p.item.revision, p.token)
+        : target === 'sold' ? await markListingSold(listing.id, p.item.revision, p.token)
+        : await setListingStatus(listing.id, target, p.item.revision, p.token);
       setConfirmation(null);
       p.onChanged(updated);
     } catch (failure) {
@@ -96,10 +97,10 @@ export function OwnedListingCard(p: Props) {
 
   return (
     <View style={s.card}>
-      <View style={s.row}>
+      <View testID="owned-summary" style={s.row}>
         <View style={s.photoBox}>
           {listing.photoURLs[0] ? (
-            <Image
+            <Image resizeMode="contain"
               accessibilityLabel={`Cover photo for ${listing.title}`}
               source={{ uri: photoThumbnailURL(listing.photoURLs[0]) }}
               style={s.photo}
@@ -111,7 +112,7 @@ export function OwnedListingCard(p: Props) {
           )}
           <Text style={[s.condition, bold]}>{listing.condition}</Text>
         </View>
-        <View style={s.details}>
+        <View testID="owned-details" style={s.details}>
           <View style={s.priceRow}>
             <Text style={[s.price, bold]}>${(listing.priceCents / 100).toFixed(2)}</Text>
             <Text style={[s.status, bold, status === 'sold' && s.sold]}>
@@ -130,6 +131,9 @@ export function OwnedListingCard(p: Props) {
             <>
               <View style={s.actions}>
                 {status === 'active' && action(`Edit ${listing.title}`, 'Edit', p.onEdit)}
+                {status === 'active' && action(`Reserve ${listing.title}`, 'Reserve', () => update('reserved'))}
+                {(status === 'sold' || status === 'reserved') &&
+                  action(`Make ${listing.title} active`, 'Mark Active', () => update('active'))}
                 {(status === 'active' || status === 'reserved') &&
                   action(`Mark sold ${listing.title}`, 'Mark Sold', () => setConfirmation('sold'), true)}
                 {status === 'sold' && <Text style={[s.small, font]}>No longer visible to buyers</Text>}
@@ -177,7 +181,7 @@ export function OwnedListingCard(p: Props) {
             accessibilityRole="button"
             accessibilityLabel={confirmation === 'sold' ? 'Confirm mark sold' : 'Confirm delete'}
             disabled={locked || stale}
-            onPress={confirm}
+            onPress={() => update(confirmation)}
             style={[s.confirmButton, confirmation === 'sold' && { backgroundColor: '#0051ba' }]}
           >
             {busy ? (

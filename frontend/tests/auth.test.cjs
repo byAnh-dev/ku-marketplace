@@ -12,7 +12,7 @@ const user = {
   displayName: 'Test Student', email: 'student@ku.edu', verified: true,
 };
 
-function harness({ storedToken, storageError, platform = 'ios' } = {}) {
+function harness({ storedToken, storageError, platform = 'ios', tab = new Map() } = {}) {
   const storage = new Map(storedToken ? [[sessionKey, storedToken]] : []);
   const requests = [];
   const replies = [];
@@ -33,6 +33,11 @@ function harness({ storedToken, storageError, platform = 'ios' } = {}) {
   const load = createAppLoader({
     modules: { 'expo-secure-store': secureStore, 'react-native': { Platform: { OS: platform } } },
     globals: {
+      window: { sessionStorage: {
+        getItem: key => tab.get(key) ?? null,
+        setItem: (key, value) => tab.set(key, value),
+        removeItem: key => tab.delete(key),
+      } },
       fetch: async (url, options = {}) => {
         requests.push({ url: String(url), ...options, headers: new Headers(options.headers) });
         assert.ok(replies.length, `Unexpected request: ${url}`);
@@ -51,14 +56,18 @@ function harness({ storedToken, storageError, platform = 'ios' } = {}) {
   };
 }
 
-test('web login and logout work without a native keychain and a new page has no token', async () => {
-  const h = harness({ platform: 'web', storageError: 'read' });
+test('web login and logout work without a native keychain and only the current tab restores its token', async () => {
+  const tab = new Map();
+  const h = harness({ platform: 'web', storageError: 'read', tab });
   assert.equal(await h.auth.restoreSession(), null);
   h.reply(200, { token, user });
   await h.auth.login(user.email, 'long-password');
   h.reply(200, user);
   assert.equal((await h.auth.restoreSession()).user.id, user.id);
   assert.equal(h.storage.size, 0);
+  const reloaded = harness({ platform: 'web', tab });
+  reloaded.reply(200, user);
+  assert.equal((await reloaded.auth.restoreSession()).user.id, user.id);
   assert.equal(await harness({ platform: 'web' }).auth.restoreSession(), null);
   h.reply(204);
   await h.auth.logout(token);

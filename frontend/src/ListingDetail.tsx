@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, detail, Listing, ownedListing, photoURL } from './api';
+import { MakeOffer, ReportListing } from './ListingActions';
+import { Platform } from 'react-native';
 import { postedLabel } from './dates';
 import { Conversation, inbox } from './messaging';
 import { Action, asMoney, colors, fonts, Icon, u } from './MarketUI';
@@ -82,7 +84,7 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
   const photos = item?.photoURLs ?? [];
   const backLabel = ownerToken ? 'Back to my listings' : 'Back to marketplace';
   return (
-    <ScrollView contentContainerStyle={s.page}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
       <View style={u.between}>
         <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={back} style={s.control}>
           <Icon name="Back" />
@@ -112,7 +114,8 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
                 accessibilityLabel="Zoom listing photo"
                 onPress={() => setZoom(true)}
               >
-                <Image accessibilityLabel="Listing photo" source={{ uri: photoURL(photos[index]) }} style={s.image} />
+                {Platform.OS === 'web' ? <img className="listing-photo" alt="Listing photo" src={photoURL(photos[index])} /> :
+                  <Image resizeMode="contain" accessibilityLabel="Listing photo" source={{ uri: photoURL(photos[index]) }} style={s.image} />}
               </Pressable>
             ) : (
               <View style={s.empty}>
@@ -157,7 +160,7 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
               <Text style={u.title}>Campus safety</Text>
             </View>
             <Text style={u.body}>Pickup: {item.pickupArea}</Text>
-            <Text style={u.small}>Meet at a public campus location to exchange your item.</Text>
+            <Text style={u.small}>Meet in a public campus spot and pay in person. KU Marketplace never handles payments.</Text>
           </View>
           <View style={u.card}>
             <Text style={u.small}>Seller</Text>
@@ -171,6 +174,12 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
               />
             )}
           </View>
+          {!ownerToken && token && (
+            <View style={u.card}>
+              <MakeOffer listing={item} token={token} onSessionExpired={onExpired} />
+              <ReportListing listing={item} token={token} onSessionExpired={onExpired} />
+            </View>
+          )}
           {!!contactError && (
             <Text accessibilityRole="alert" style={u.error}>
               {contactError}

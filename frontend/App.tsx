@@ -11,6 +11,7 @@ import {
 import { ListingFilters, ListingSort } from './src/api';
 import { AuthScreen } from './src/AuthScreen';
 import { logout, restoreSession, Session } from './src/auth';
+import { RulesScreen } from './src/RulesScreen';
 import { MyListings } from './src/MyListings';
 import { InboxScreen, ThreadScreen, useMessageRefresh, type MessageScreen } from './src/MessageScreens';
 import { MarketplaceStateScreen } from './src/MarketplaceStateScreen';
@@ -26,6 +27,7 @@ export default function App() {
     PlusJakartaSans_600SemiBold,
     PlusJakartaSans_700Bold,
   });
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [tab, setTab] = useState<Tab>('Browse'),
     [id, setId] = useState<string | null>(null),
     [query, setQuery] = useState('');
@@ -63,6 +65,7 @@ export default function App() {
     setSession(null);
     setMessage(null);
     setTab('Browse');
+    setRulesOpen(false);
     setId(null);
     setGate('expired');
   }, []);
@@ -133,7 +136,8 @@ export default function App() {
       </SafeAreaView>
     );
   let content;
-  if (session && message?.kind === 'inbox')
+  if (rulesOpen) content = <RulesScreen onBack={() => setRulesOpen(false)} />;
+  else if (session && message?.kind === 'inbox')
     content = (
       <InboxScreen
         key={session.token}
@@ -229,6 +233,7 @@ export default function App() {
     content = (
       <>
         <MarketFeed
+          openRules={() => setRulesOpen(true)}
           query={query}
           setQuery={setQuery}
           filters={filters}
