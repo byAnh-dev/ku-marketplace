@@ -57,7 +57,8 @@ func configureRoutes(
                 category: query.category,
                 condition: query.condition,
                 minPriceCents: query.minPriceCents,
-                maxPriceCents: query.maxPriceCents
+                maxPriceCents: query.maxPriceCents,
+                pickupArea: query.pickupArea
             )
             guard let parsed = Catalog.Sort(queryValue: query.sort ?? "") else {
                 throw ListingFieldErrors(
@@ -504,6 +505,7 @@ private struct SearchQuery: Decodable {
     // Strings so an invalid price becomes a `422` field error rather than a `400` decode failure.
     let category: String?
     let condition: String?
+    let pickupArea: String?
     let minPriceCents: String?
     let maxPriceCents: String?
     let sort: String?

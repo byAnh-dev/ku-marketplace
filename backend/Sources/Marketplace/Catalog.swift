@@ -77,6 +77,10 @@ struct Catalog: Sendable {
         if let condition = filters.condition {
             request = request.filter(\.$condition == condition)
         }
+        // Apply the published pickup before pagination so page counts stay accurate.
+        if let pickup = filters.pickupArea {
+            request = request.filter(\.$pickupArea == pickup)
+        }
         if let minimum = filters.minPriceCents {
             request = request.filter(\.$priceCents >= minimum)
         }

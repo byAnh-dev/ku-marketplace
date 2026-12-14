@@ -1,3 +1,13 @@
+/*
+ * ListingFilters.swift | KU Marketplace | EECS 581
+ * Purpose: Normalize browse filters before building a database query.
+ * Inputs: Optional category, condition, pickup and price query values.
+ * Outputs: Validated criteria or per-field errors for the browse form.
+ * First tracked: 2026-11-22 by Rijul Poudel. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Foundation, ListingDraft and PickupLocations.
+ */
+
 import Foundation
 
 /// Validated feed filters.
@@ -8,6 +18,7 @@ import Foundation
 struct ListingFilters: Sendable {
     let category: String?
     let condition: String?
+    let pickupArea: String?
     let minPriceCents: Int?
     let maxPriceCents: Int?
 
@@ -15,7 +26,7 @@ struct ListingFilters: Sendable {
     static let none = ListingFilters(validated: nil, nil, nil, nil)
 
     init(category: String?, condition: String?, minPriceCents: String?,
-         maxPriceCents: String?) throws(ListingFieldErrors) {
+         maxPriceCents: String?, pickupArea: String? = nil) throws(ListingFieldErrors) {
         var fields: [String: String] = [:]
         let trimmed = { (value: String?) in value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "" }
 
@@ -26,6 +37,14 @@ struct ListingFilters: Sendable {
         let condition = Self.canonicalCondition(requestedCondition)
         if !requestedCondition.isEmpty && condition == nil {
             fields["condition"] = "Condition must be one of: \(ListingDraft.conditions.joined(separator: ", "))."
+        }
+
+        // Blank means any pickup spot. The explicit "To be arranged" choice
+        // matches only listings whose sellers left the meeting point open.
+        let location = trimmed(pickupArea)
+        let pickup = location.isEmpty ? nil : PickupLocations.canonical(location)
+        if !location.isEmpty && pickup == nil {
+            fields["pickupArea"] = "Choose an approved campus pickup location."
         }
 
         let minimum = Self.cents(trimmed(minPriceCents), label: "Minimum price",
@@ -39,6 +58,7 @@ struct ListingFilters: Sendable {
         guard fields.isEmpty else { throw ListingFieldErrors(fields: fields) }
         self.category = category.isEmpty ? nil : category
         self.condition = condition
+        self.pickupArea = pickup
         self.minPriceCents = minimum
         self.maxPriceCents = maximum
     }
@@ -46,6 +66,7 @@ struct ListingFilters: Sendable {
     private init(validated category: String?, _ condition: String?, _ minPriceCents: Int?, _ maxPriceCents: Int?) {
         self.category = category
         self.condition = condition
+        self.pickupArea = nil
         self.minPriceCents = minPriceCents
         self.maxPriceCents = maxPriceCents
     }

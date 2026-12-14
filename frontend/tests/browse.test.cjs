@@ -181,3 +181,27 @@ test('campus header retains account photo and invokes the scanner without changi
   assert.equal(scans, 1);
   assert.equal(ui.all('TextInput')[0].props.value, 'cap');
 });
+
+test('pickup can be applied, cancelled and removed without clearing other filters', async t => {
+  let applied;
+  const ui = await mount(t, {
+    query: 'desk', filters: { condition: 'Good' }, sort: 'price_asc', setFilters: value => { applied = value; },
+  }, () => Response.json([], { headers: { 'X-Has-More': 'true' } }));
+  const params = () => Object.fromEntries(ui.requests.at(-1).searchParams);
+  await ui.press('Next page');
+  await ui.press('Filters');
+  await ui.press('Watson Library');
+  await ui.press('Close filters');
+  assert.equal(applied, undefined);
+  assert.equal(params().page, '2');
+  await ui.press('Filters');
+  assert.equal(ui.control('Any location').accessibilityState.selected, true);
+  await ui.press('Watson Library');
+  await ui.press('Apply filters');
+  await ui.render({ filters: applied });
+  const criteria = { q: 'desk', page: '1', per: '20', sort: 'price_asc', condition: 'Good' };
+  assert.deepEqual(params(), { ...criteria, pickupArea: 'Watson Library' });
+  await ui.press('Remove pickup filter');
+  await ui.render({ filters: applied });
+  assert.deepEqual(params(), criteria);
+});

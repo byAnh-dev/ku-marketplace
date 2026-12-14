@@ -23,7 +23,7 @@ export type Listing = {
 };
 export type ListingPage = { items: Listing[]; page: number; per: number; hasMore: boolean };
 export type ListingFilters = {
-  category?: string; condition?: string; minPriceCents?: number; maxPriceCents?: number;
+  category?: string; condition?: string; pickupArea?: string; minPriceCents?: number; maxPriceCents?: number;
 };
 export type ListingSort = 'newest' | 'price_asc' | 'price_desc';
 
@@ -56,6 +56,7 @@ export async function search(q: string, page: number, filters: ListingFilters, s
   if (sort !== 'newest') params.push(`sort=${sort}`);
   if (filters.category) params.push(`category=${encodeURIComponent(filters.category)}`);
   if (filters.condition) params.push(`condition=${encodeURIComponent(filters.condition)}`);
+  if (filters.pickupArea) params.push('pickupArea=' + encodeURIComponent(filters.pickupArea));
   if (filters.minPriceCents !== undefined) params.push(`minPriceCents=${filters.minPriceCents}`);
   if (filters.maxPriceCents !== undefined) params.push(`maxPriceCents=${filters.maxPriceCents}`);
   if (liveToday) params.push('liveToday=true');

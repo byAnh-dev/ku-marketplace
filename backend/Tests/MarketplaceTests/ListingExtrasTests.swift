@@ -1,6 +1,6 @@
 /*
  * ListingExtrasTests.swift | KU Marketplace | EECS 581
- * Purpose: Verify optional price and tag validation.
+ * Purpose: Verify optional listing fields and filtered discovery.
  * Inputs: Isolated test accounts and database fixtures.
  * Outputs: Pass or failure details for each test case.
  * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
@@ -118,6 +118,38 @@ import VaporTesting
             #expect(listing.originalPriceCents == 2000)
             #expect(listing.featureTags == nil)
             #expect(listing.priceCents == 1200)
+        }
+    }
+
+    @Test func pickupFilterCombinesWithSearchAndPriceBeforePagination() async throws {
+        try await withApp(configure: { app in
+            _ = try await configureApplication(app, seedListings: [])
+        }) { app in
+            // Interleave cheaper nonmatches to catch filtering after the page limit.
+            let rows: [(String, String, Catalog.Status)] = [
+                ("Desk", "Kansas Union", .active), ("Desk", "Watson Library", .sold),
+                ("Lamp", "Watson Library", .active), ("Desk", "Watson Library", .reserved),
+                ("Desk", "Watson Library", .active), ("Desk", "Watson Library", .active),
+                ("Desk", "Watson Library", .active), ("Desk", "To be arranged", .active)
+            ]
+            for (i, row) in rows.enumerated() {
+                let item = Listing(id: "item-\(i)", title: row.0, description: "Oak", priceCents: 100 + i,
+                    condition: "Good", category: "Furniture", sellerDisplayName: "Seller", pickupArea: row.1, photoURLs: [])
+                try await ListingRecord(row: .init(ownerID: "seller", status: row.2, listing: item)).create(on: app.db)
+            }
+            let url = "api/v1/listings?q=desk&sort=price_asc&pickupArea="
+            for page in 1...2 {
+                let result = try await app.testing().sendRequest(.GET, url + "watson%20library&maxPriceCents=105&per=1&page=\(page)")
+                #expect(try result.content.decode([Listing].self).map(\.id) == ["item-\(page + 3)"])
+                #expect(result.headers.first(name: "X-Has-More") == (page == 1 ? "true" : "false"))
+            }
+            let any = try await app.testing().sendRequest(.GET, url + "%20")
+            #expect(try any.content.decode([Listing].self).count == 5)
+            let flexible = try await app.testing().sendRequest(.GET, url + "To%20be%20arranged")
+            #expect(try flexible.content.decode([Listing].self).map(\.id) == ["item-7"])
+            let invalid = try await app.testing().sendRequest(.GET, url + "Apartment%2012")
+            #expect(invalid.status == .unprocessableEntity)
+            #expect(try invalid.content.decode(FieldErrorBody.self).fieldErrors["pickupArea"] != nil)
         }
     }
 

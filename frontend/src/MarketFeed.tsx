@@ -13,14 +13,14 @@ import { Image as SymbolImage } from 'expo-image';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Listing, ListingFilters, ListingPage, ListingSort, photoThumbnailURL, search } from './api';
 import { postedLabel } from './dates';
-import { listingCategories, listingConditions } from './listingChoices';
+import { listingCategories, listingConditions, pickupLocations } from './listingChoices';
 import { Action, asMoney, Chip, colors, fonts, Icon, Sheet, u } from './MarketUI';
 import { MarketplaceStateScreen } from './MarketplaceStateScreen';
 import { ProfileAvatar } from './ProfileAvatar';
 import { BrowseNotifications } from './BrowseNotifications';
 import type { Conversation } from './messaging';
 
-type Draft = { category: string; condition: string; min: string; max: string };
+type Draft = { pickupArea: string; category: string; condition: string; min: string; max: string };
 type Props = {
   footer: React.ReactNode;
   query: string;
@@ -76,6 +76,7 @@ const sortOptions: [FeedSort, string][] = [
 ];
 const dollars = (value?: number) => (value === undefined ? '' : String(value / 100));
 const draftFor = (f: ListingFilters): Draft => ({
+  pickupArea: f.pickupArea || '',
   category: f.category || '',
   condition: f.condition || '',
   min: dollars(f.minPriceCents),
@@ -144,6 +145,7 @@ export function MarketFeed(p: Props) {
   function apply() {
     if (validation) return;
     setFilter({
+      pickupArea: draft.pickupArea || undefined,
       category: draft.category || undefined,
       condition: draft.condition || undefined,
       minPriceCents: draft.min.trim() ? Math.round(Number(draft.min) * 100) : undefined,
@@ -282,7 +284,11 @@ export function MarketFeed(p: Props) {
             {count ? count + ' applied' : result ? result.items.length + (result.hasMore ? '+' : '') + ' listings' : ''}
           </Text>
         </View>
-        {count > 0 && <Action label="Clear filters" kind="quiet" onPress={() => setFilter({})} />}
+        {count > 0 && <View style={[u.wrap, { alignItems: 'center' }]}>
+          {!!p.filters.pickupArea && <Chip selected label="Remove pickup filter"
+            title={p.filters.pickupArea + ' ×'} onPress={() => setFilter({ ...p.filters, pickupArea: undefined })} />}
+          <Action label="Clear filters" kind="quiet" onPress={() => setFilter({})} />
+        </View>}
         {busy ? (
           <ActivityIndicator accessibilityLabel="Loading listings" />
         ) : (
@@ -333,6 +339,16 @@ export function MarketFeed(p: Props) {
       )}
       {sheet === 'filters' && (
         <Sheet title="Filters" onClose={() => setSheet(null)}>
+          {/* Only a listing’s published pickup is searchable. Keep the seller’s
+              private default independent of a buyer’s current filter. */}
+          <Text style={u.label}>Pickup location</Text>
+          <View style={u.wrap}>
+            {['', ...pickupLocations].map(place => (
+              <Chip key={place || 'any'} label={place || 'Any location'}
+                selected={draft.pickupArea === place}
+                onPress={() => setDraft({ ...draft, pickupArea: place })} />
+            ))}
+          </View>
           <Text style={u.label}>Category</Text>
           <View style={u.wrap}>
             {marketplaceCategories.map((v) => (
