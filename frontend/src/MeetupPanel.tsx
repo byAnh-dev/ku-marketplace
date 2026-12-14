@@ -50,6 +50,7 @@ function ConversationMeetup({ token, conversationId, onExpired }: Props) {
       const next = await authenticatedRequest<Meetup>(path + (action ? '/' + action : ''), token,
         body, controller.signal, { messaging: true });
       if (controller.signal.aborted) return;
+      // Discard a draft rating when the active deal changes or the server has already accepted feedback.
       if (next?.offerId !== meetup?.offerId || next?.rating) {
         setRating(0);
         setComment('');
@@ -87,6 +88,7 @@ function ConversationMeetup({ token, conversationId, onExpired }: Props) {
   const alert = !!error && <Text accessibilityRole="alert" style={[u.error, s.copy]}>{error}</Text>;
   if (!meetup) return error ? <View style={[s.panel, u.between]}>{alert}{refresh}</View> : null;
 
+  // Both participants must independently confirm before the buyer can rate the pickup.
   if (!meetup.confirmedByMe || !meetup.confirmedByPeer) {
     const peer = meetup.isBuyer ? 'seller' : 'buyer';
     return <View style={s.panel}>

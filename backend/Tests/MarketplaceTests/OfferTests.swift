@@ -1,3 +1,13 @@
+/*
+ * OfferTests.swift | KU Marketplace | EECS 581
+ * Purpose: Exercise negotiation permissions and migration of legacy proposals.
+ * Inputs: Test sessions, listings, offers and a database fixture.
+ * Outputs: Assertions for decisions, quotas, privacy and chat history.
+ * First tracked: 2026-12-04 by Rijul Poudel. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Swift Testing and VaporTesting.
+ */
+
 @testable import Marketplace
 import Fluent
 import FluentSQL
@@ -157,6 +167,7 @@ import VaporTesting
         }
     }
 
+    // A losing buyer must see a settled offer even when the seller acts only on the winner.
     @Test func acceptingSettlesCompetingOffersAndReservesTheListing() async throws {
         try await withApp(configure: { app in _ = try await configureApplication(app, seedListings: []) }) { app in
             let seller = try await account(app, email: "seller6@ku.edu")
@@ -249,6 +260,7 @@ import VaporTesting
         }
     }
 
+    // Replay a pre-chat offer through the migration before checking block behavior.
     @Test func previousOffersBecomePrivateCardsAndCloseWhenBlocked() async throws {
         try await withApp(configure: { app in _ = try await configureApplication(app, seedListings: []) }) { app in
             let seller = try await account(app, email: "old-seller@ku.edu")

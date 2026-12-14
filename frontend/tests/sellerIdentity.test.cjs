@@ -50,6 +50,7 @@ function harness(t, fetch) {
   };
 }
 
+// Change the listing while the first request is outstanding to exercise stale-response handling.
 test('listing identity ignores stale responses, private fields and invalid stats', async t => {
   let resolve;
   const old = new Promise(done => { resolve = done; });

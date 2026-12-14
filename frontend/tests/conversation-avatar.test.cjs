@@ -80,6 +80,7 @@ test('new conversation uses the seller profile before any message is sent', asyn
   assert.equal(ui.text('Met in person?'), false);
 });
 
+// Simulate a profile change without a new message to exercise metadata-only polling.
 test('empty history polls update the peer profile and honor meetup eligibility', async t => {
   const page = { ...conversation, offers: [], items: [], hasOlder: false, hasNewer: false };
   const requests = [];

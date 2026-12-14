@@ -1,3 +1,13 @@
+/*
+ * ListingActions.tsx | KU Marketplace | EECS 581
+ * Purpose: Connect a listing to private offers and moderation reports.
+ * Inputs: Listing, session and navigation callbacks.
+ * Outputs: A private thread or an acknowledgement of a report.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: React Native, OfferSheet and the marketplace API.
+ */
+
 import { useEffect, useRef, useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { ApiError, Listing, makeOffer, reportListing, ReportReason, reportReasons } from './api';
@@ -11,6 +21,7 @@ export function MakeOffer({ listing, token, onSessionExpired, openThread }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef(false);
+  // Leaving the listing must prevent a late response from reopening its chat.
   useEffect(() => () => { pending.current = false; }, []);
 
   async function submit(cents: number, note: string) {
@@ -48,6 +59,7 @@ export function ReportListing({ listing, token, onSessionExpired }: { listing: L
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
 
+  // Keep the acknowledgement visible so the same report cannot be sent again from this view.
   if (done) return <Text style={u.body}>Thanks. A moderator will review this listing.</Text>;
   if (!open) return <Action label={`Report ${listing.title}`} onPress={() => setOpen(true)} />;
 

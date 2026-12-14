@@ -63,6 +63,7 @@ import VaporTesting
             #expect(denied.status == .notFound)
             let invalid = try await edit(owner, "initial", price: 1801)
             #expect(invalid.status == .unprocessableEntity)
+            // Omitted fields from an older editor should preserve extras. Explicit clearing is checked below.
             let legacy = try await edit(owner, "initial")
             let saved = try legacy.content.decode(OwnedListing.self)
             #expect(saved.listing.originalPriceCents == 1800)
@@ -139,6 +140,7 @@ import VaporTesting
             }
             let url = "api/v1/listings?q=desk&sort=price_asc&pickupArea="
             for page in 1...2 {
+                // Constrain the page as well as the query to catch filtering after pagination.
                 let result = try await app.testing().sendRequest(.GET, url + "watson%20library&maxPriceCents=105&per=1&page=\(page)")
                 #expect(try result.content.decode([Listing].self).map(\.id) == ["item-\(page + 3)"])
                 #expect(result.headers.first(name: "X-Has-More") == (page == 1 ? "true" : "false"))

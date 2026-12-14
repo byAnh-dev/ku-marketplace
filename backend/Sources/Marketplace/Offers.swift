@@ -1,3 +1,13 @@
+/*
+ * Offers.swift | KU Marketplace | EECS 581
+ * Purpose: Model an offer and validate the price and optional note.
+ * Inputs: Proposer, listing price in cents, participant IDs and offer data.
+ * Outputs: Validated proposal or field errors and a viewer-specific offer card.
+ * First tracked: 2026-12-04 by Rijul Poudel. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Foundation, Fluent, Vapor and MessageEncryption.
+ */
+
 import Fluent
 import Foundation
 import Vapor
@@ -25,6 +35,7 @@ final class OfferRecord: Model, @unchecked Sendable {
     @Field(key: "proposer_id") var proposerID: UUID
     @Field(key: "is_counter") var isCounter: Bool
 
+    // The buyer and seller stay fixed even when the seller proposes the latest price.
     var responderID: UUID { proposerID == buyerID ? sellerID : buyerID }
 }
 
@@ -32,6 +43,8 @@ enum OfferStatus: String, Sendable {
     case pending, accepted, declined, withdrawn, countered, closed
 }
 
+// Preserve the initial schema for upgrading older databases. LinkOffersToMessages
+// replaces this constraint with uniqueness limited to pending offers.
 struct CreateOffers: AsyncMigration {
     func prepare(on db: any Database) async throws {
         try await db.schema(OfferRecord.schema)
@@ -73,6 +86,7 @@ struct OfferView: Content {
 
     init(offer: OfferRecord, listingTitle: String, counterparty: String, viewer: UUID) throws {
         conversationId = offer.conversationID
+        // The client uses this flag to choose between withdrawal and response actions.
         isMine = offer.proposerID == viewer
         isCounter = offer.isCounter
         self.id = try offer.requireID().uuidString
@@ -112,6 +126,7 @@ func validateOffer(_ body: MakeOfferBody, askingCents: Int) throws(ListingFieldE
         fields["amountCents"] = "Offer cannot be above the asking price."
     }
 
+    // Normalize whitespace before checking length so blank notes are stored as absent.
     let note = body.note?.trimmingCharacters(in: .whitespacesAndNewlines)
     if let note, note.count > OfferRules.noteLimit {
         fields["note"] = "Note must be \(OfferRules.noteLimit) characters or fewer."

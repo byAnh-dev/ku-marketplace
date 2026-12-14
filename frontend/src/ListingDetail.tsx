@@ -46,6 +46,7 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
     [checking, setChecking] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const request = useRef<AbortController | null>(null);
+  // Reset the gallery when the listing changes. Owner reads also return the edit revision.
   useEffect(() => {
     const a = new AbortController();
     setRow(undefined);
@@ -80,6 +81,7 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
     setChecking(true);
     setContactError('');
     try {
+      // Reuse the existing buyer thread and prevent sellers from contacting themselves.
       const threads = await inbox(token, a.signal);
       if (a.signal.aborted) return;
       const existing = threads.find((t) => t.listingId === id);
@@ -253,6 +255,7 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
     </ScrollView>
   );
 }
+// Rounding must never advertise a paid item as completely free.
 export function discountLabel(original: number, current: number) {
   const percent = Math.round(100 * (original - current) / original);
   if (percent === 100 && current > 0) return '>99% off';

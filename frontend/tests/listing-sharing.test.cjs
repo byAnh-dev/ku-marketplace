@@ -32,6 +32,7 @@ function app(OS, globals = {}) {
   return name => load(path.resolve(__dirname, '../src/' + name + '.tsx'));
 }
 
+// Pair valid round trips with unrelated hosts to check the boundary for scanned links.
 test('listing links round trip on web and native and cannot redirect or supply arbitrary paths', () => {
   const origin = 'https://market.test';
   const web = app('web', { window: { location: { origin, href: origin + '/?token=secret' } } })('ListingLinks');

@@ -1,3 +1,13 @@
+/*
+ * FavoriteTests.swift | KU Marketplace | EECS 581
+ * Purpose: Verify account isolation and persistence of saved listings.
+ * Inputs: Two test accounts and a listing that changes status.
+ * Outputs: HTTP and saved-list assertions across sessions.
+ * First tracked: 2026-12-04 by Kodai Nakae. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Swift Testing and VaporTesting.
+ */
+
 @testable import Marketplace
 import Fluent
 import Foundation
@@ -39,6 +49,7 @@ import VaporTesting
             item.ownerID = try other.requireID().uuidString
             try await item.update(on: app.db)
             let path = "/" + item.listingID
+            // Exercise each route without a session before testing ownership with valid credentials.
             for method in [HTTPMethod.GET, .PUT, .DELETE] {
                 #expect(try await favorites(method, nil, method == .GET ? "" : path).status == .unauthorized)
             }
@@ -53,6 +64,7 @@ import VaporTesting
             })
             #expect(logout.status == .noContent)
             #expect(try await favorites(.GET, token).status == .unauthorized)
+            // A fresh session must recover the saved row and reflect every later status transition.
             let fresh = try await login(buyer.email)
             for status in ["active", "sold", "reserved", "deleted"] {
                 item.status = status

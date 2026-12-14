@@ -1,9 +1,20 @@
+/*
+ * Favorites.swift | KU Marketplace | EECS 581
+ * Purpose: Keep saved listings scoped to one account.
+ * Inputs: Authenticated user and listing ID.
+ * Outputs: Saved items with current status and active listings owned by the viewer.
+ * First tracked: 2026-12-04 by Kodai Nakae. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor, Fluent and SQLKit.
+ */
+
 import Fluent
 import SQLKit
 import Vapor
 
 struct CreateFavorites: AsyncMigration {
     func prepare(on db: any Database) async throws {
+        // A repeated save resolves to the same account and listing pair.
         try await db.schema("favorites")
             .field("account_id", .string, .required)
             .field("listing_id", .string, .required, .references("listings", "listing_id"))
@@ -29,6 +40,7 @@ private struct Favorites: Content {
 
 private func favorites(_ user: String, on db: any Database) async throws -> Favorites {
     guard let sql = db as? any SQLDatabase else { throw Abort(.internalServerError) }
+    // Keep unavailable listings visible so the buyer can see why a saved item disappeared from Browse.
     let items = try await sql.raw("""
         SELECT l.listing_id AS id, l.title, l.status FROM favorites f
         JOIN listings l ON l.listing_id = f.listing_id
@@ -62,6 +74,7 @@ func registerFavorites(_ secured: any RoutesBuilder) {
             return result
         }
     }
+    // Deleting a favorite must leave every other account’s saved list untouched.
     group.delete(":id") { req -> Favorites in
         let user = try req.auth.require(AuthenticatedUser.self).id
         let id = try req.parameters.require("id")

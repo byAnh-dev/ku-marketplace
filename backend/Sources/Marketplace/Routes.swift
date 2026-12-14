@@ -150,6 +150,7 @@ func configureRoutes(
 
             let id = UUID().uuidString.lowercased()
 
+            // Stage photo files before inserting the listing. A rejected insert must discard those files.
             let urls = try await photoStorage.prepareForPublish(
                 photos,
                 listingID: id,
@@ -237,6 +238,7 @@ func configureRoutes(
             throw Abort(.notFound)
         }
 
+        // Require the revision the editor displayed to detect concurrent seller changes.
         guard let revision = req.headers.first(
             name: .ifMatch
         ), !revision.isEmpty else {
@@ -383,6 +385,7 @@ func configureRoutes(
                 )
             }
 
+            // Image decoding can block, so keep it off Vapor’s request event loop.
             let upload = try await req.application.threadPool
                 .runIfActive(eventLoop: req.eventLoop) {
                     try PhotoUpload(body)
@@ -521,6 +524,7 @@ private func decodePublishRequest(
     _ req: Request
 ) throws -> (ListingDraft, [File]) {
 
+    // Both JSON and multipart requests flow through the same listing validation.
     guard let type = req.headers.contentType,
           type.type == "multipart",
           type.subType == "form-data"

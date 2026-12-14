@@ -9,6 +9,7 @@
  */
 
 declare module 'libheif-js/wasm-bundle' {
+  // The decoder context and each returned image have separate lifetimes in WebAssembly.
   interface HeifImage {
     is_primary(): boolean;
     get_width(): number;

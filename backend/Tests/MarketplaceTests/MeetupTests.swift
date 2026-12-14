@@ -87,6 +87,7 @@ import VaporTesting
             #expect(try await confirm(buyer, offer: UUID()).status == .conflict)
             let declined = try await app.testing().sendRequest(.GET,
                 "api/v1/conversations/\(losing.conversationId)/meetup", headers: ["Authorization": "Bearer \(other.token)"])
+            // Repeat only the buyer request. Two deliveries of one request cannot stand in for both people.
             #expect(declined.status == .notFound)
             for _ in 0..<2 {
                 let result = try await confirm(buyer, offer: id)
@@ -98,6 +99,7 @@ import VaporTesting
             listing.status = "sold"
             try await listing.update(on: app.db)
             let before = try await summary()
+            // A block interrupts pickup even for a previously accepted deal.
             #expect(before.confirmedMeetups == 0 && before.averageRating == nil && before.reviews.isEmpty)
             _ = try await setUserBlock(true, actor: seller.id, peer: buyer.id, on: app.db)
             #expect(try await confirm(seller, offer: id).status == .forbidden)

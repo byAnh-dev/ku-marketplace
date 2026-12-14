@@ -44,6 +44,7 @@ import VaporTesting
                 user.id = id
                 try await user.create(on: app.db)
             }
+            // Concurrent retries should create one directed block. The peer cannot remove it.
             async let first = setUserBlock(true, actor: buyer, peer: seller, on: app.db)
             async let retry = setUserBlock(true, actor: buyer, peer: seller, on: app.db)
             let results = try await [first, retry]

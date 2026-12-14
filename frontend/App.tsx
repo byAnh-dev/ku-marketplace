@@ -71,6 +71,7 @@ export default function App() {
   const [authError, setAuthError] = useState(''),
     [signingOut, setSigningOut] = useState(false);
   const device = useDeviceSaves(session?.user.id);
+  // Keep public browsing available while trying to recover the previous sign-in.
   useEffect(() => {
     let active = true;
     setRestoring(true);
@@ -90,6 +91,7 @@ export default function App() {
     };
   }, [attempt]);
   // A profile tap can arrive while the stored session is still being restored.
+  // Resume the protected destination once authentication has finished.
   useEffect(() => {
     if (!session || !authTarget) return;
     if (authTarget === 'Profile') {
@@ -118,6 +120,7 @@ export default function App() {
   const [offerError, setOfferError] = useState('');
   const showSeller = !!session && !message && !offerThread &&
     (tab === 'Listings' || (!!id && owned.includes(id)));
+  // Limit incoming offer data to seller views and discard it on departure.
   useEffect(() => {
     if (!showSeller) { setReceived([]); setOfferError(''); }
   }, [showSeller]);
@@ -135,6 +138,7 @@ export default function App() {
 
   // Once a POST succeeds, opening the chat can be retried without resending the offer.
   const sellerOffers = { rows: received, error: offerError, refresh: poll.refresh, openThread: setOfferThread };
+  // Resolve an offer against the current inbox before opening its private conversation.
   useEffect(() => {
     if (!session || !offerThread) return;
     const request = new AbortController();

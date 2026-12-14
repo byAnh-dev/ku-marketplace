@@ -32,6 +32,7 @@ test('native avatar selection uses the edited image rather than the original HEI
   assert.equal(await pickAvatar(), null);
 });
 
+// Control the decoder and canvas outputs so the test can inspect image sizing and cleanup.
 test('web HEIC detection uses actual contents, saves a JPEG preview and limits the avatar size', async () => {
   const bitmap = { width: 4032, height: 3024, close() { this.closed = true; } };
   let drawn;

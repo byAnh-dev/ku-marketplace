@@ -1,3 +1,13 @@
+/*
+ * OffersScreen.tsx | KU Marketplace | EECS 581
+ * Purpose: Summarize pending negotiations on one seller listing.
+ * Inputs: Listing and seller offer history.
+ * Outputs: Ranked pending offers with links back to chat.
+ * First tracked: 2026-12-04 by Rijul Poudel. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: React Native and shared marketplace controls.
+ */
+
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import type { Listing, OfferView } from './api';
@@ -16,6 +26,7 @@ export function ListingOffers({ listing, offers, disabled }: {
 }) {
   const [show, setShow] = useState(false);
   const pending = offers.rows.filter(row => row.listingID === listing.id && row.status === 'pending')
+    // A seller counter is waiting for a buyer. Exclude it when quoting the best incoming price.
     .sort((a, b) => b.amountCents - a.amountCents);
   const highest = pending.find(row => !row.isMine);
   if (!pending.length && !show) return null;
@@ -59,6 +70,7 @@ export function ListingOffers({ listing, offers, disabled }: {
   </>;
 }
 
+// Distinguish an unavailable offer board from a successful empty result.
 export function OfferLoadError({ offers }: { offers: SellerOffers }) {
   if (!offers.error) return null;
   return <View style={u.card}>

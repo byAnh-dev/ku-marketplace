@@ -1,9 +1,20 @@
+/*
+ * AuthScreen.tsx | KU Marketplace | EECS 581
+ * Purpose: Handle sign-in, registration and verification retries.
+ * Inputs: KU credentials, registration fields and session callbacks.
+ * Outputs: Session, field feedback or verification guidance.
+ * First tracked: 2026-11-08 by Rijul Poudel. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: React Native, Expo and the authentication client.
+ */
+
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useFonts, PlusJakartaSans_400Regular, PlusJakartaSans_600SemiBold } from '@expo-google-fonts/plus-jakarta-sans';
 import { AccountRequestError, login, register, resendVerification, Session } from './auth';
 
+// Registration limits apply to UTF-8 bytes. A single visible character can use several bytes.
 function passwordBytes(password: string): number {
   let bytes = 0;
   for (const character of password) {
@@ -44,6 +55,7 @@ export function AuthScreen({ onLogin, onBack }: { onLogin: (session: Session) =>
   const retryAt = cooldowns[normalizedEmail] ?? 0;
   const remaining = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000));
 
+  // Schedule a refresh at the retry deadline instead of polling the server during the cooldown.
   useEffect(() => {
     const delay = retryAt - Date.now();
     if (delay <= 0) return;
@@ -75,6 +87,7 @@ export function AuthScreen({ onLogin, onBack }: { onLogin: (session: Session) =>
   }
 
   async function submit() {
+    // The ref blocks a second tap before React has rendered the busy state.
     if (inFlight.current) return;
     setError(''); setNotice('');
     if (!/^[^@\s]+@ku\.edu$/i.test(email.trim())) { setError('Use your @ku.edu email address.'); return; }

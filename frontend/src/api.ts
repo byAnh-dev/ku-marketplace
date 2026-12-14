@@ -85,6 +85,7 @@ export async function authenticatedRequest<T>(path: string, token: string, body?
   try {
     const response = await fetch(`${apiBase}/api/v1/${path}`, {
       method: options?.method ?? (options?.revision !== undefined ? 'PATCH' : body === undefined ? 'GET' : 'POST'), body,
+      // Let the transport supply multipart boundaries. Only serialized JSON needs a content type here.
       headers: { Authorization: `Bearer ${token}`, ...(typeof body === 'string' ? { 'Content-Type': 'application/json' } : {}),
         ...(body === undefined && !options?.revision ? { 'Cache-Control': 'no-cache' } : {}),
         ...(options?.revision !== undefined ? { 'If-Match': options.revision } : {}) },

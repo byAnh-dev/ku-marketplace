@@ -5,6 +5,8 @@
  * Outputs: Assertions on navigation, layout and form state.
  * Drives the profile editor at phone widths with a disposable API fixture.
  * Fails on clipped controls, lost preferences or incorrect profile actions.
+ * Purpose: Check account edits and draft preferences at phone widths.
+ * Dependencies: Node, Playwright and the Expo web export.
  */
 const { test, expect } = require('@playwright/test');
 const path = require('node:path');

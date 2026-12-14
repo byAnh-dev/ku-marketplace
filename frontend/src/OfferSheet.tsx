@@ -32,6 +32,7 @@ export function OfferSheet({ title, asking, previous, busy, error, onClose, onSu
 
   function submit() {
     if (busy) return;
+    // Reject extra decimal places before conversion so the submitted price matches what the buyer typed.
     const value = amount.trim();
     if (!/^\d+(\.\d{1,2})?$/.test(value)) {
       setValidation('Enter an amount in dollars, like 12.50.');
@@ -41,6 +42,7 @@ export function OfferSheet({ title, asking, previous, busy, error, onClose, onSu
     if (cents < 1) return setValidation('Offer must be at least $0.01.');
     if (asking !== undefined && cents > asking) return setValidation('Offer cannot be above the asking price.');
     if (cents > 10_000_000) return setValidation('Offer cannot exceed $100,000.');
+    // Matching the last proposal is an acceptance decision and requires a separate confirmation.
     if (cents === previous) return setValidation('Choose a different amount or accept the current offer instead.');
     setValidation('');
     onSubmit(cents, note.trim());

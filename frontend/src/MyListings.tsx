@@ -254,6 +254,7 @@ function EditListing({
   const [forbidden, setForbidden] = useState(false);
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
+  // Fetch the current owner revision when entering the editor or resolving a conflict.
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -314,6 +315,7 @@ function dollarsToCents(text: string) {
   return Number(dollars) * 100 + Number(cents.padEnd(2, '0'));
 }
 
+// Preserve the first spelling for display while deduplicating tags without regard to case.
 function parseFeatureTags(text: string) {
   const tags = new Map<string, string>();
   for (const item of text.split(',')) {
@@ -409,6 +411,7 @@ function ListingForm({
     priceCents: dollarsToCents(priceText),
     pickupArea: pickupArea.trim(),
   };
+  // An omitted extra preserves stored data. Null or an empty list explicitly clears a prior value.
   if (originalPrice.trim()) draft.originalPriceCents = dollarsToCents(originalPrice.trim());
   else if (initialOriginal != null) draft.originalPriceCents = null;
   if (tags !== initialTags) {
@@ -418,6 +421,7 @@ function ListingForm({
   const errors = listingErrors(draft, priceText);
 
   const invalidEdit = !!initial && Object.keys(errors).length > 0;
+  // Block duplicate submissions while the picker or a previous save still owns the draft.
   async function publish() {
     if ((initial && initial.status !== 'active') || inFlight.current || picking || needsReload) return;
     setError('');

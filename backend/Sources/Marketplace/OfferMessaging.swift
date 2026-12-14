@@ -1,3 +1,13 @@
+/*
+ * OfferMessaging.swift | KU Marketplace | EECS 581
+ * Purpose: Attach price proposals to private chat history and migrate earlier offers.
+ * Inputs: Conversation participants, offer details and legacy rows.
+ * Outputs: Encrypted notes, linked messages and offer integrity constraints.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Fluent, FluentSQL, Vapor and MessageEncryption.
+ */
+
 import Fluent
 import FluentSQL
 import Vapor
@@ -38,12 +48,14 @@ func offerMessage(_ text: String, offer: OfferRecord, from actor: UUID, date: Da
     let message = MessageRecord(conversationID: offer.conversationID, senderID: actor,
                                 recipientID: actor == offer.buyerID ? offer.sellerID : offer.buyerID,
                                 clientMessageID: UUID(), body: try MessageEncryption.encrypt(text), createdAt: date)
+    // Replaying a completed negotiation during migration must not add an unread alert.
     if historical { message.readAt = date }
     try await message.create(on: db)
     return message
 }
 
 func offerThread(listing: String, buyer: UUID, seller: UUID, on db: any Database) async throws -> ConversationRecord {
+    // Reuse a thread only when the listing and both participants match.
     if let existing = try await ConversationRecord.query(on: db)
         .filter(\.$listingID == listing).filter(\.$buyerID == buyer).filter(\.$sellerID == seller).first() {
         return existing
@@ -84,6 +96,8 @@ struct LinkOffersToMessages: AsyncMigration {
             try await sql.raw("""
                 CREATE UNIQUE INDEX one_pending_offer ON offers(listing_id, buyer_id) WHERE status = 'pending'
                 """).run()
+            // The partial unique index allows past decisions to coexist with a single live bid.
+            // The next two indexes serve chronological reads and the per-proposer quota.
             try await sql.raw("CREATE INDEX offer_history ON offers(conversation_id, message_sequence)").run()
             try await sql.raw("CREATE INDEX offer_quota ON offers(proposer_id, created_at)").run()
             // Also cover manual reservations, sales, deletion, and moderator removals.
@@ -105,6 +119,8 @@ struct LinkOffersToMessages: AsyncMigration {
                     );
                 END
                 """).run()
+            // Apply the block and listing rules to preexisting rows as well as future writes.
+            // Replay in a stable order so equal timestamps produce deterministic message sequences.
             let old = try await sql.raw("""
                 SELECT o.id, o.buyer_id AS buyer, o.seller_id AS seller, o.listing_id AS listing,
                        o.amount_cents AS amount, o.note, o.created_at AS created, o.decided_at AS decided,

@@ -115,6 +115,7 @@ test('edit validates a changed asking price and can explicitly clear both saved 
   assert.deepEqual(writes[0].draft.featureTags, []);
 });
 
+// Preserve the wire distinction between untouched optional fields and explicit removal.
 test('an unrelated edit omits absent prices and leaves stored tags intact', async t => {
   const { fill, press, writes } = await editor(t, { featureTags: ['Red, white and blue'] });
   await fill('Title', 'New title');

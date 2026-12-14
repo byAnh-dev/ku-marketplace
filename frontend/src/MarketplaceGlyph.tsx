@@ -1,6 +1,17 @@
+/*
+ * MarketplaceGlyph.tsx | KU Marketplace | EECS 581
+ * Purpose: Draw the marketplace action icons.
+ * Inputs: Glyph name, tint and size.
+ * Outputs: Decorative SVG inside a labelled control.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Expo Image and bundled SVG files.
+ */
+
 import { Image } from 'expo-image';
 import { colors } from './MarketUI';
 
+// Static paths let Metro include each asset in the offline bundle.
 const glyphs = {
   offer: require('../assets/market-design/offer.svg'),
   counter: require('../assets/market-design/counter.svg'),
@@ -17,6 +28,7 @@ const glyphs = {
 
 export type GlyphName = keyof typeof glyphs;
 
+// The parent control supplies the accessible label so the icon stays silent.
 export function MarketplaceGlyph({
   name,
   color = colors.blue,

@@ -16,6 +16,7 @@ export function ListingCamera({ read }: { read: (code: string) => void }) {
   const { CameraView, useCameraPermissions } = require('expo-camera') as typeof import('expo-camera');
   const [permission, request] = useCameraPermissions();
   const [failed, fail] = useState(false);
+  // When the OS blocks further permission prompts, keep the pasted-link path available.
   if (failed || permission?.canAskAgain === false && !permission.granted)
     return <Text style={u.small}>Camera unavailable. Paste a link below, or enable camera access in Settings.</Text>;
   if (!permission?.granted)

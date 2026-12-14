@@ -21,6 +21,7 @@ export type Message = {
   sequence: number; clientMessageId: string; senderId: string; recipientId: string;
   senderDisplayName: string; body: string; createdAt: string;
 };
+// A poll with no new messages may still update the peer profile and previously displayed offers.
 export type History = Pick<Conversation, 'listingStatus' | 'blockedByMe' | 'canMessage' | 'peerDisplayName' | 'peerAvatarURL'> & {
   offers: OfferView[];
   items: Message[]; hasOlder: boolean; hasNewer: boolean;
@@ -46,6 +47,7 @@ export function sendMessage(token: string, to: Destination, body: string, client
   return messagingRequest<{ conversationId: string; message: Message }>(path, token, 'POST', { body, clientMessageId });
 }
 
+// Polling and older-page requests can overlap. The latest copy of a sequence replaces its prior card.
 export function mergeMessages(current: Message[], incoming: Message[]) {
   const bySequence = new Map(current.map(message => [message.sequence, message]));
   for (const message of incoming) bySequence.set(message.sequence, message);

@@ -1,3 +1,13 @@
+/*
+ * mobile.spec.cjs | KU Marketplace | EECS 581
+ * Purpose: Check listing and chat tasks at phone widths.
+ * Inputs: Test account, fixture listing and browser or connected device.
+ * Outputs: Interaction, overflow and tap-target assertions.
+ * First tracked: 2026-12-01 by Kodai Nakae. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Playwright, Node and a running marketplace.
+ */
+
 const { test: base, expect } = require('@playwright/test');
 
 // A connected Android test device supplies its own viewport and software keyboard.
@@ -18,6 +28,7 @@ const test = base.extend({
 });
 const { randomUUID } = require('node:crypto');
 
+// Check individual controls as well as the page width. Clipped labels can fit inside a narrow page.
 async function checkLayout(page, width) {
   const problems = await page.evaluate(expected => {
     const problems = [];

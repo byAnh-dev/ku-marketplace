@@ -44,6 +44,7 @@ type Props = {
   photos?: ReactNode;
 };
 export function EditListingForm(p: Props) {
+  // Map each field to its API error key so the server and local validation highlight the same input.
   function field(
     label: string,
     key: string,
@@ -79,6 +80,7 @@ export function EditListingForm(p: Props) {
       </View>
     );
   }
+  // Keep the draft visible during a conflict but require a reload before saving over a newer revision.
   return (
     <ScrollView keyboardShouldPersistTaps="always" contentContainerStyle={[u.page, { paddingTop: 44, gap: 22 }]}>
       <View style={u.between}>

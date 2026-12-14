@@ -40,6 +40,7 @@ test('search opts into Live Today without changing ordinary searches', async () 
   assert.ok(requests.every(r => r.signal === signal));
 });
 
+// Compare both encodings so attaching a photo cannot silently drop discounts or tags.
 test('JSON and multipart publish include extras, while edits distinguish omission and clearing', async () => {
   const requests = [];
   const { createListing, editListing } = loadAPI(requests);

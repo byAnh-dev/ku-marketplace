@@ -1,3 +1,13 @@
+/*
+ * load-app.cjs | KU Marketplace | EECS 581
+ * Purpose: Execute app modules with isolated test dependencies.
+ * Inputs: Source path, supplied modules and runtime globals.
+ * Outputs: A loader with a per-test module cache.
+ * First tracked: 2026-11-08 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Node VM, file system and TypeScript.
+ */
+
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -14,12 +24,14 @@ function createAppLoader({ modules, globals = {} }) {
   const cache = new Map();
   function load(file) {
     if (['.svg', '.png', '.ttf'].includes(path.extname(file))) return file;
+    // Prefer the browser implementation in web tests to match platform-specific Expo imports.
     if (!path.extname(file) && modules['react-native']?.Platform.OS === 'web' && fs.existsSync(file + '.web.ts')) {
       file += '.web.ts';
     }
     if (!path.extname(file)) file += fs.existsSync(`${file}.ts`) ? '.ts' : '.tsx';
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} };
+    // Cache before execution so circular imports share the same partial exports.
     cache.set(file, module);
     const output = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },

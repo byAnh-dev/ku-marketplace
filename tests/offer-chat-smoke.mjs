@@ -1,3 +1,13 @@
+/*
+ * offer-chat-smoke.mjs | KU Marketplace | EECS 581
+ * Purpose: Exercise private negotiations against a disposable server.
+ * Inputs: Loopback API URL and development verification container.
+ * Outputs: Assertions on chat history, decisions and access across three accounts.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Node, Docker and the running Vapor API.
+ */
+
 // Run only against an isolated, disposable API with DEV_EMAIL_VERIFICATION=true.
 // API_URL=http://127.0.0.1:18080 SMOKE_CONTAINER=offer-test node tests/offer-chat-smoke.mjs
 // Discard the test database afterwards. Records stay available for browser checks.
@@ -80,6 +90,7 @@ async function smoke() {
   // Plain text, even when phrased like an offer, cannot create a financial action.
   const reply = await call(seller, thread + '/messages', { clientMessageId: randomUUID(), body: 'Offer: $45?' }, 201);
   assert.equal(reply.conversationId, first.conversationId);
+  // Keep a second buyer in play to verify that acceptance also settles competing bids.
   const competing = await propose(other, id, 4200);
   assert.notEqual(competing.conversationId, first.conversationId);
   const board = (await call(seller, 'me/offers')).received.filter(o => o.listingID === id && o.status === 'pending');
@@ -99,6 +110,7 @@ async function smoke() {
   const accepted = await act(buyer, counter, 'accept');
   assert.equal(accepted.offer.status, 'accepted');
   assert.equal((await call(seller, 'me/listings/' + id)).status, 'reserved');
+  // Check a delta poll from the previous cursor so the decision reaches an already open conversation.
   const delta = await history(buyer, first, page.items.at(-1).sequence);
   assert.equal(delta.offers.find(o => o.id === counter.id).status, 'accepted');
   assert.equal((await history(other, competing)).items[0].offer.status, 'declined');
@@ -114,6 +126,7 @@ async function smoke() {
   assert.equal(closed.items[0].offer.status, 'closed');
   await act(seller, pending, 'accept', 409);
 
+  // Start from an ordinary chat and verify that later proposals reuse its history.
   const third = await publish('Book stand');
   const chat = await call(other, 'listings/' + third.id + '/conversations',
     { body: 'Is this available?', clientMessageId: randomUUID() }, 201);

@@ -21,6 +21,7 @@ type Identity = ListingDetails & {
   averageResponseSeconds?: number;
 };
 
+// Validate optional statistics before formatting. An unanswered inquiry has no first-reply duration.
 function checkedIdentity(data: unknown): Identity {
   const info = data as Identity | null;
   const rate = info?.responseRate;
@@ -37,6 +38,7 @@ function checkedIdentity(data: unknown): Identity {
   return info;
 }
 
+// A seller can preview their own summary without publishing an active listing.
 async function loadIdentity(path: string, signal: AbortSignal, token?: string) {
   if (token) return checkedIdentity(await authenticatedRequest(path, token, undefined, signal));
   const response = await fetch(apiBase + '/api/v1/' + path, { headers: { 'Cache-Control': 'no-cache' }, signal });

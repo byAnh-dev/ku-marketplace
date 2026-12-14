@@ -17,6 +17,7 @@ const { createAppLoader } = require('./load-app.cjs');
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
+// Render through the listing detail screen to cover the handoff from the API to the avatar control.
 test('listing detail shows the seller portrait or initials for guests and owners', async t => {
   const listing = {
     id: 'desk', title: 'Desk', description: 'Oak desk', priceCents: 2000,

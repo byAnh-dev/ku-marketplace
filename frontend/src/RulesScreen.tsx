@@ -1,3 +1,13 @@
+/*
+ * RulesScreen.tsx | KU Marketplace | EECS 581
+ * Purpose: Display expandable marketplace rules with retry support.
+ * Inputs: Rules response, retry attempt and back action.
+ * Outputs: Policy topics or a recoverable loading error.
+ * First tracked: 2026-12-04 by Rijul Poudel. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: React Native and the marketplace rules endpoint.
+ */
+
 import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, rules, type RulesPage } from './api';
@@ -47,6 +57,7 @@ export function RulesScreen({ onBack }: { onBack: () => void }) {
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
 
+  // Cancel the previous load when the user retries or leaves so an old error cannot replace new rules.
   useEffect(() => {
     const controller = new AbortController();
     setError('');

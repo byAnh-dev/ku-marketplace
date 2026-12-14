@@ -1,3 +1,13 @@
+/*
+ * auth.test.cjs | KU Marketplace | EECS 581
+ * Purpose: Check registration, verification and session recovery.
+ * Inputs: Simulated network responses and device storage failures.
+ * Outputs: Assertions on credentials, persistence and error reporting.
+ * First tracked: 2026-11-08 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Node test runner and the authentication module.
+ */
+
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { test } = require('node:test');
@@ -121,6 +131,7 @@ for (const [status, reason] of [[401, 'Incorrect email or password.'], [403, 'Ve
   });
 }
 
+// A successful server login can still fail locally if the device cannot retain the token.
 test('login does not report a persistent session when keychain storage fails', async () => {
   const h = harness({ storageError: 'write' });
   h.reply(200, { token, user });
@@ -179,6 +190,7 @@ for (const failure of ['offline', 500]) {
   });
 }
 
+// Storage failures require a retry path distinct from an empty session.
 test('restoration reports a keychain read failure without making an anonymous request', async () => {
   const h = harness({ storedToken: token, storageError: 'read' });
   await assert.rejects(h.auth.restoreSession());

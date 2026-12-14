@@ -36,9 +36,11 @@ function ReviewList({ listingId }: { listingId: string }) {
       try {
         const response = await fetch(apiBase + '/api/v1/listings/' + encodeURIComponent(listingId) + '/seller-reviews',
           { signal: controller.signal, headers: { 'Cache-Control': 'no-cache' } });
+        // An unavailable summary should leave the rest of the listing usable.
         if (response.status === 404) return;
         if (!response.ok) throw new Error();
         const data: Summary = await response.json();
+        // Check counts and ratings before presenting them as evidence of past pickups.
         if (!Number.isInteger(data.confirmedMeetups) || data.confirmedMeetups < 0 ||
             !Number.isInteger(data.reviewCount) || data.reviewCount > data.confirmedMeetups ||
             !Array.isArray(data.reviews) || data.reviews.length > data.reviewCount ||

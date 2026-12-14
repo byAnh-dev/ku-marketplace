@@ -18,6 +18,7 @@ struct AddSellerIdentity: AsyncMigration {
     func prepare(on db: any Database) async throws {
         guard let sql = db as? any SQLDatabase else { throw Abort(.internalServerError) }
         struct Column: Decodable { let name: String }
+        // A partially upgraded database may already have one of the optional public fields.
         let columns = try await sql.raw("PRAGMA table_info(marketplace_users)").all(decoding: Column.self)
         for field in ["public_school", "public_graduation_year", "created_at"]
             where !columns.contains(where: { $0.name == field }) {

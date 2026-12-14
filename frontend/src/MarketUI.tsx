@@ -163,6 +163,7 @@ export function Chip({
     </Pressable>
   );
 }
+// The backdrop and system back action share the same close handler so a busy form can veto both.
 export function Sheet({ onClose, title, children }: { onClose: () => void; title: string; children: ReactNode }) {
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>

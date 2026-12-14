@@ -43,6 +43,7 @@ import VaporTesting
         return response
     }
 
+    // Poll after the last known sequence to separate profile refresh from new-message delivery.
     @Test func inboxAndEmptyPollsExposeOnlyTheCurrentPeerProfileToParticipants() async throws {
         try await withApp(configure: { app in
             _ = try await configureApplication(app, seedListings: [])

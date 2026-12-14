@@ -1,3 +1,13 @@
+/*
+ * PhotoPicker.tsx | KU Marketplace | EECS 581
+ * Purpose: Select listing photos and upload a batch to a listing.
+ * Inputs: Existing selection, device assets and upload callbacks.
+ * Outputs: Deduplicated selection, upload result or retry message.
+ * First tracked: 2026-11-08 by Montaha Jornaz. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Expo ImagePicker and the listing API.
+ */
+
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { File } from 'expo-file-system';
@@ -35,6 +45,7 @@ export function PhotoPicker({ photos, onChange, disabled = false, onPickingChang
       if (result.canceled) return;
       const seen = new Set(photos.map(photo => photo.uri));
       const fresh = result.assets.filter(asset => {
+        // Preserve the first copy when the same photo is picked in multiple batches.
         if (seen.has(asset.uri)) return false;
         seen.add(asset.uri); return true;
       });
@@ -93,6 +104,7 @@ export function AddPhotos({ listingId, token, onDone, onBack, onSessionExpired }
   const inFlight = useRef(false);
 
   async function upload() {
+    // Wait for the native picker to close so the upload uses the final selection.
     if (inFlight.current || picking || photos.length === 0) return;
     inFlight.current = true;
     setUploading(true);

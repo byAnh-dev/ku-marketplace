@@ -3,6 +3,8 @@
  * Authors: KU Marketplace team with OpenAI Codex.
  * Inputs: Expo web export, Playwright phone viewport and a local listing fixture.
  * Outputs: Assertions on the pickup query and the displayed QR code round trip.
+ * Purpose: Verify that a filtered search and an image scan resolve the same listing.
+ * Dependencies: Node, Playwright and the Expo web export.
  */
 const { test, expect } = require('@playwright/test');
 const path = require('node:path');

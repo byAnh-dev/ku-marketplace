@@ -112,12 +112,14 @@ export function MarketFeed(p: Props) {
   const listings = sort === 'suggested'
     ? [...items].sort((a, b) => Number(categories.has(b.category)) - Number(categories.has(a.category)))
     : items;
+  // Keep an explicit sort choice when a later page contains different saved categories.
   function chooseSort(value: FeedSort) {
     setPage(1);
     setSuggest(value === 'suggested');
     p.setSort(value === 'suggested' ? 'newest' : value);
     setSheet(null);
   }
+  // A slower request from a previous page must not overwrite the newest filter results.
   useEffect(() => {
     const controller = new AbortController();
     setBusy(true);
@@ -142,6 +144,7 @@ export function MarketFeed(p: Props) {
     setDraft(draftFor(p.filters));
     setSheet('filters');
   }
+  // Commit all draft selections together. Dismissing the sheet leaves the applied filters intact.
   function apply() {
     if (validation) return;
     setFilter({

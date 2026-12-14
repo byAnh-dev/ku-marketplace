@@ -65,6 +65,7 @@ import VaporTesting
             }
             _ = try await save(app, token: other.token, fields: ["school": "Other"])
             _ = try await save(app, token: owner.token, fields: [:])
+            // Inspect the wire keys because a typed decoder would silently ignore leaked private fields.
             let response = try await app.testing().sendRequest(.GET, path)
             let object = try #require(try JSONSerialization.jsonObject(with: Data(response.body.readableBytesView)) as? [String: Any])
             #expect(Set(object.keys) == Set(["school", "expectedGraduationYear", "verifiedKUEmail", "joinedMonth"]))
@@ -102,6 +103,7 @@ import VaporTesting
                 try await message.create(on: app.db)
             }
             _ = try await thread()
+            // Vary who starts the conversation and whether the seller answers to exercise both denominators.
             let outbound = try await thread()
             try await send(outbound, at: 0, reply: true)
             try await send(outbound, at: 5)

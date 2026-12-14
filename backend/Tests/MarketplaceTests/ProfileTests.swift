@@ -258,6 +258,7 @@ import VaporTesting
         }
     }
 
+    // Inject a database failure after staging the photo to exercise both rollback and file cleanup.
     @Test func failedAccountSaveRollsBackListingsAndDiscardsUploadedPhoto() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("profile-\(UUID().uuidString)").path + "/"
         defer { try? FileManager.default.removeItem(atPath: directory) }

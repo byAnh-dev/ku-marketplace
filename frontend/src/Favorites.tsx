@@ -1,3 +1,13 @@
+/*
+ * Favorites.tsx | KU Marketplace | EECS 581
+ * Purpose: Synchronize saved listings for the active session.
+ * Inputs: Session token, refresh events and listing selections.
+ * Outputs: Saved items, owned IDs and retry controls.
+ * First tracked: 2026-12-04 by Kodai Nakae. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: React hooks and the authenticated API client.
+ */
+
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError, authenticatedRequest } from './api';
 
@@ -16,6 +26,7 @@ export function useFavorites(token: string | undefined, refreshKey: boolean, man
 
   const request = useCallback(async (id?: string, save?: boolean) => {
     if (!token || writing.current) return;
+    // New reads may replace old reads. Let a write finish before refreshing its snapshot.
     pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;

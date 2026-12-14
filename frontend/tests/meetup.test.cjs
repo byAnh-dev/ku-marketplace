@@ -88,6 +88,7 @@ test('buyer confirms the accepted offer, waits for the seller, and can publish o
   assert.deepEqual(await h.requests[3].json(), { offerId: meetup.offerId, rating: 4, comment });
 });
 
+// Render the same deal from the seller side to verify that only the buyer gets a review form.
 test('seller can confirm but cannot review, and a different ineligible thread hides meetup actions', async t => {
   const h = harness(t, 'MeetupPanel');
   const seller = { ...thread, token: 'seller-session' };

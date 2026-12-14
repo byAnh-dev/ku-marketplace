@@ -29,6 +29,7 @@ struct CreateMeetups: AsyncMigration {
                            (rating BETWEEN 1 AND 5 AND buyer_confirmed = 1 AND seller_confirmed = 1))
                 )
                 """).run()
+            // A listing can have several past sales but only one deal can accept new confirmations.
             try await sql.raw("""
                 CREATE UNIQUE INDEX IF NOT EXISTS current_meetup ON meetups(listing_id) WHERE eligible = 1
                 """).run()
@@ -161,6 +162,7 @@ private func handleMeetup(_ req: Request, _ action: MeetupAction) async throws -
             let rating: Int?
             let comment: String?
         }
+        // Match the entire deal to the authenticated thread. A later reservation can reuse the listing ID.
         guard let row = try await sql.raw("""
             SELECT m.offer_id, m.buyer_confirmed, m.seller_confirmed, m.rating, m.comment, l.owner_id
             FROM meetups m JOIN offers o ON m.offer_id = o.id AND m.listing_id = o.listing_id
@@ -182,6 +184,7 @@ private func handleMeetup(_ req: Request, _ action: MeetupAction) async throws -
             break
         case .confirm(let input):
             guard input.offerId == offer else { throw Abort(.conflict, reason: "Refresh this meetup.") }
+            // Retrying one side never clears the other participant’s confirmation.
             buyerConfirmed = buyerConfirmed || isBuyer
             sellerConfirmed = sellerConfirmed || !isBuyer
             try await sql.raw("""
@@ -197,6 +200,7 @@ private func handleMeetup(_ req: Request, _ action: MeetupAction) async throws -
             guard (1...5).contains(input.rating), comment.count <= 300 else {
                 throw Abort(.unprocessableEntity, reason: "Choose 1–5 stars and keep your review to 300 characters.")
             }
+            // An identical retry is safe after a lost response. A different review would overwrite published feedback.
             if let existing = rating {
                 let prior = row.comment ?? ""
                 guard existing == input.rating, prior == comment else {
@@ -234,11 +238,13 @@ private func sellerReviews(listingID: String, on db: any Database) async throws 
         let average: Double?
     }
     // A seller cannot erase published feedback by relisting or deleting the original item.
+    // Count completed pickups even when no review was submitted. Average only the ratings provided.
     guard let totals = try await sql.raw("""
         SELECT COUNT(*) AS confirmed, COUNT(m.rating) AS reviews, AVG(m.rating) AS average
         FROM offers o JOIN meetups m ON m.offer_id = o.id
         WHERE o.seller_id = \(bind: seller) AND m.buyer_confirmed = 1 AND m.seller_confirmed = 1
         """).first(decoding: Totals.self) else { throw Abort(.internalServerError) }
+    // Return the ten latest public comments and scores without buyer or conversation identifiers.
     let reviews = try await sql.raw("""
         SELECT m.rating, m.comment FROM offers o JOIN meetups m ON m.offer_id = o.id
         WHERE o.seller_id = \(bind: seller) AND m.buyer_confirmed = 1 AND m.seller_confirmed = 1

@@ -1,3 +1,13 @@
+/*
+ * MessagingMembership.swift | KU Marketplace | EECS 581
+ * Purpose: Authorize private threads and prepare messages for display.
+ * Inputs: Authenticated request, conversation ID and stored message.
+ * Outputs: Verified participant IDs and readable message data.
+ * First tracked: 2026-11-22 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor, Fluent and MessageEncryption.
+ */
+
 
 import Fluent
 import Vapor
@@ -37,6 +47,7 @@ func messagingParticipants(
         on: req.db
     )
 
+    // Resolve the recipient from the stored thread so the caller cannot redirect a message.
     let peer = actor == conversation.buyerID
         ? conversation.sellerID
         : conversation.buyerID
@@ -50,6 +61,7 @@ func memberConversation(
     on db: any Database
 ) async throws -> ConversationRecord {
 
+    // Use the same response for missing and unrelated threads to keep membership private.
     guard let conversation = try await ConversationRecord.find(
         id,
         on: db
@@ -86,6 +98,7 @@ struct MessageView: Content {
         recipientId = message.recipientID
         senderDisplayName = senderName
 
+        // Decrypt at the response boundary so database records retain the encrypted body.
         body = try MessageEncryption.decrypt(
             message.body
         )

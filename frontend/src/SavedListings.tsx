@@ -1,3 +1,13 @@
+/*
+ * SavedListings.tsx | KU Marketplace | EECS 581
+ * Purpose: Display saved listings and maintain device-only selections.
+ * Inputs: Viewer identity, saved IDs and account snapshot.
+ * Outputs: Saved cards, availability and local storage updates.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Expo SecureStore, browser storage and the listing API.
+ */
+
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, Text, View } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
@@ -7,6 +17,7 @@ import { Action, asMoney, u } from './MarketUI';
 
 const emptyIDs: string[] = [];
 export function useDeviceSaves(owner?: string) {
+  // A guest and each signed-in student have distinct device histories.
   const key = 'saved_listings_' + (owner || 'guest');
   const [snapshot, setSnapshot] = useState<{ key: string; ids: string[] }>({ key: '', ids: [] });
   const [error, setError] = useState('');
@@ -17,6 +28,7 @@ export function useDeviceSaves(owner?: string) {
     let active = true;
     setError('');
     (async () => {
+      // Let queued writes finish before reading a list after an account switch.
       await writes.current;
       const data = Platform.OS === 'web' ? localStorage.getItem(key) : await SecureStore.getItemAsync(key);
       const parsed: unknown = data ? JSON.parse(data) : [];
@@ -50,6 +62,7 @@ export function useDeviceSaves(owner?: string) {
         else await SecureStore.setItemAsync(key, data);
       })
       .catch(() => {
+        // Only roll back the failed snapshot if a newer selection has not already replaced it.
         if (current.current === next) {
           current.current = { key, ids: previous };
           setSnapshot(current.current);
@@ -102,6 +115,7 @@ function DeviceListings({ device, open }: Pick<Props, 'device' | 'open'>) {
   const [items, setItems] = useState<{ id: string; listing?: Listing; failed?: boolean }[]>([]);
   const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(true);
+  // Look up device IDs independently. An unavailable item should not hide the rest of the list.
   useEffect(() => {
     const abort = new AbortController();
     setLoading(true);

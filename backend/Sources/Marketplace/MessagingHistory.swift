@@ -176,6 +176,7 @@ func registerMessagingHistory(_ secured: RoutesBuilder) {
                 .range(0..<limit)
                 .all()
 
+            // Fetch older messages newest first for the limit, then render the page in reading order.
             if query.after == nil {
                 messages.reverse()
             }
@@ -222,6 +223,7 @@ func registerMessagingHistory(_ secured: RoutesBuilder) {
             let offers = try rows.map {
                 try OfferView(offer: $0, listingTitle: listing.title, counterparty: metadata.peerDisplayName, viewer: actor)
             }
+            // Attach price cards by the server-assigned sequence so plain chat text cannot impersonate an offer.
             let bySequence = Dictionary(uniqueKeysWithValues: zip(rows.map(\.messageSequence), offers))
             let items = try messages.map { row in
                 var item = try MessageView(row, senderName: row.joined(Account.self).displayName)

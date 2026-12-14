@@ -786,6 +786,7 @@ test('editing retains server field errors, disables duplicate saves, and refresh
   assert.equal(JSON.parse(save.body).ownerID, undefined);
 });
 
+// Exercise a competing revision before allowing the editor to submit again.
 test('stale edits require reload and use the refreshed revision on retry', async t => {
   const { h, ui } = await openEditor(t);
   await fill(ui, 'Title', 'My unsaved title');
@@ -1131,6 +1132,7 @@ test('the seller opens the correct chat from a listing and confirms acceptance t
   assert.equal(ui.container.queryAll(n => n.props?.accessibilityLabel === 'Accept $21.00 for Study desk').length, 0);
 });
 
+// Follow the existing chat through the counter so the previous card remains part of the history.
 test('a counteroffer stays in the inbox thread and supersedes the original card', async t => {
   const h = harness(token);
   h.reply('me', 200, user);

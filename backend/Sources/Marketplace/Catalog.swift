@@ -166,6 +166,7 @@ struct Catalog: Sendable {
         let safePer = min(max(per, 1), 50)
         let offset = (safePage - 1) * safePer
 
+        // Filter and sort before slicing. One extra row answers whether another page exists.
         let records = try await ordered(matches(term, filters, liveToday: liveToday), by: sort)
             .range(offset..<(offset + safePer + 1))
             .all()
@@ -349,6 +350,7 @@ struct Catalog: Sendable {
                 )
             }
 
+            // Older listings have no revision until their first edit. Treat that state as the initial version.
             guard revision == (record.revision ?? "initial") else {
                 throw Abort(
                     .conflict,
@@ -479,6 +481,7 @@ struct Catalog: Sendable {
                 return nil
             }
 
+            // Return superseded paths to the caller for cleanup after the database transaction succeeds.
             let previous = record.photoURLs
             record.photoURLs = urls
 

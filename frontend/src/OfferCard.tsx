@@ -1,3 +1,13 @@
+/*
+ * OfferCard.tsx | KU Marketplace | EECS 581
+ * Purpose: Display an offer in chat and handle decisions.
+ * Inputs: Current offer, session, permissions and refresh callbacks.
+ * Outputs: A settled card or an updated negotiation.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: React Native and offer API methods.
+ */
+
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { acceptOffer, ApiError, counterOffer, declineOffer, withdrawOffer, type OfferView } from './api';
@@ -31,10 +41,12 @@ export function OfferCard({ offer, asking, token, canRespond, onExpired, onChang
   const kind = offer.isCounter ? 'Counteroffer' : 'Offer';
 
   useEffect(() => () => { pending.current = false; }, []);
+  // Polling can settle a bid while its confirmation panel is open.
   useEffect(() => {
     if (!active) { setPanel(null); setError(''); }
   }, [active]);
 
+  // Serialize decisions until the server responds, even if a second tap arrives before rendering.
   async function decide(action: Decision, amount?: number, note = '') {
     if (!active || pending.current) return;
     pending.current = true;
@@ -56,6 +68,7 @@ export function OfferCard({ offer, asking, token, canRespond, onExpired, onChang
       if (cause instanceof ApiError && cause.status === 401) onExpired();
       else setError(cause instanceof Error ? cause.message : 'Could not update this offer.');
     } finally {
+      // A failed decision may mean the other participant acted first. Reconcile with the server.
       if (pending.current) {
         pending.current = false;
         setBusy(false);

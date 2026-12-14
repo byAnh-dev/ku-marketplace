@@ -1,6 +1,17 @@
+/*
+ * MarketplaceStateScreen.tsx | KU Marketplace | EECS 581
+ * Purpose: Explain an interrupted action and offer a recovery step.
+ * Inputs: Failure kind, optional detail and continuation callback.
+ * Outputs: An accessible explanation and action button.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: React Native and Expo Image.
+ */
+
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 
+// Pair each message with its recovery label. Access failures omit private thread and listing data.
 const states = {
   expired: ['Your session expired', 'Sign in again to continue', 'Log In'],
   signIn: ['Sign in to message sellers', 'KU verification keeps marketplace conversations safer.', 'Sign In'],
