@@ -62,6 +62,7 @@ test('web uploads one file, keeps or removes it explicitly, and accepts only ver
 async function openProfile(t, account, listings = []) {
   const requests = [];
   const replies = [];
+  let login = { token, user: account };
   const asset = { uri: 'file:///portrait.png', fileName: 'portrait.png', mimeType: 'image/png', fileSize: 5 };
   const hosts = ['ActivityIndicator', 'Button', 'FlatList', 'Image', 'KeyboardAvoidingView', 'Modal',
     'Pressable', 'SafeAreaView', 'ScrollView', 'Text', 'TextInput', 'View'];
@@ -93,12 +94,13 @@ async function openProfile(t, account, listings = []) {
       },
       fetch: async (url, init) => {
         const route = new URL(url).pathname;
-        if (route === '/api/v1/auth/profile') {
+        if (route === '/api/v1/auth/profile' || route.startsWith('/api/v1/me/blocks')) {
           requests.push(init);
           return replies.shift();
         }
+        if (route === '/api/v1/auth/logout') return new Response(null, { status: 204 });
         const data = {
-          '/api/v1/auth/login': { token, user: account },
+          '/api/v1/auth/login': login,
           '/api/v1/listings': [], '/api/v1/me/listings': listings,
           '/api/v1/me/offers': { sent: [], received: [] },
           '/api/v1/me/unread': { total: 0, threads: [] },
@@ -130,10 +132,11 @@ async function openProfile(t, account, listings = []) {
   await press('Log In');
   return {
     requests, find, press, fill,
+    nextAccount: next => { login = { token: 'B'.repeat(72), user: next }; },
     summary: () => ui.container.queryAll(node => node.type === 'View').map(text),
     hasText: value => ui.container.queryAll(node => node.type === 'Text').some(node => text(node).includes(value)),
     hasImage: uri => ui.container.queryAll(node => node.type === 'Image').some(node => node.props.source?.uri === uri),
-    reply: (status, body) => replies.push(Response.json(body, { status })),
+    reply: (status, body) => replies.push(status === 204 ? new Response(null, { status }) : Response.json(body, { status })),
     async form(index) {
       const { convertFormDataAsync } = load(path.join(path.dirname(require.resolve('expo/package.json')),
         'src/winter/fetch/convertFormData.ts'));
@@ -244,4 +247,74 @@ test('cancel sends nothing and an expired profile save returns to the login gate
   assert.equal((await h.form(0)).get('removeAvatar'), 'true');
   assert.ok(h.hasText('Your session expired'));
   assert.ok(!h.hasText(user.email));
+});
+
+test('editing defaults previews a preset and seeds only new listing drafts', async t => {
+  const h = await openProfile(t, user);
+  await h.press('Edit Profile');
+  await h.press('Choose Owl avatar');
+  assert.ok(h.hasText('🦉'));
+  await h.press('Default pickup');
+  await h.press('Watson Library');
+  h.reply(200, { ...user, defaultPickup: 'Watson Library', avatarURL: 'preset:owl' });
+  await h.press('Save');
+  const form = await h.form(0);
+  assert.equal(form.get('avatarPreset'), 'owl');
+  assert.equal(form.get('defaultPickup'), 'Watson Library');
+  assert.equal(form.has('avatar'), false);
+  await h.press('Seller Studio');
+  await h.press('Create listing');
+  h.find('Pressable', 'Watson Library (selected)');
+  await h.press('Kansas Union');
+  h.find('Pressable', 'Kansas Union (selected)');
+  assert.equal(h.requests.length, 1);
+});
+
+test('resetting to initials follows the edited display name and clears the saved preset', async t => {
+  const h = await openProfile(t, { ...user, avatarURL: 'preset:owl', defaultPickup: 'Watson Library' });
+  await h.press('Edit Profile');
+  await h.press('Use initials');
+  await h.fill('Display name', 'Jay Lee');
+  assert.ok(h.hasText('JL'));
+  await h.press('Default pickup');
+  await h.press('To be arranged');
+  h.reply(200, { ...user, displayName: 'Jay Lee', defaultPickup: 'To be arranged' });
+  await h.press('Save');
+  const form = await h.form(0);
+  assert.equal(form.get('removeAvatar'), 'true');
+  assert.equal(form.get('defaultPickup'), 'To be arranged');
+  assert.equal(form.has('avatarPreset'), false);
+  assert.ok(h.hasText('JL'));
+});
+
+test('blocked accounts require confirmation, survive failure and disappear after retry', async t => {
+  const h = await openProfile(t, user);
+  h.reply(200, [{ id: 'peer', displayName: 'Other Student' }]);
+  await h.press('Blocked accounts');
+  await h.press('Unblock Other Student');
+  await h.press('Cancel');
+  assert.equal(h.requests.length, 1);
+  await h.press('Unblock Other Student');
+  h.reply(503, {});
+  await h.press('Confirm unblock');
+  assert.ok(h.hasText('Other Student'));
+  assert.ok(h.hasText('Could not unblock'));
+  h.reply(204);
+  await h.press('Retry unblock');
+  assert.equal(h.requests[2].method, 'DELETE');
+  assert.ok(h.hasText('You have no blocked accounts.'));
+});
+
+test('switching accounts clears the previous name, pickup and avatar', async t => {
+  const h = await openProfile(t, { ...user, defaultPickup: 'Watson Library', avatarURL: 'preset:owl' });
+  assert.ok(h.hasText('Watson Library') && h.hasText('🦉'));
+  await h.press('Log out');
+  const other = { ...user, id: 'two', email: 'second@ku.edu', displayName: 'Second Student' };
+  h.nextAccount(other);
+  await h.press('Student login / register');
+  await h.fill('KU email', other.email);
+  await h.fill('Password', 'test-password');
+  await h.press('Log In');
+  assert.ok(h.hasText(other.displayName) && h.hasText('To be arranged'));
+  assert.ok(!h.hasText('Watson Library') && !h.hasText('🦉') && !h.hasText(user.displayName));
 });

@@ -77,6 +77,7 @@ func configureApplication(
     app.migrations.add(CreateFavorites())
     app.migrations.add(AddAccountProfile())
     app.migrations.add(AddStudentDetails())
+    app.migrations.add(AddDefaultPickup())
     app.migrations.add(AddSellerIdentity())
     app.migrations.add(AddListingExtras())
     app.migrations.add(CreateMeetups())

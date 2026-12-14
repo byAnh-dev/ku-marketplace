@@ -296,6 +296,8 @@ export default function App() {
   else if (tab === 'Listings' && session)
     content = (
       <MyListings
+        key={session.token}
+        defaultPickup={session.user.defaultPickup}
         offers={sellerOffers}
         token={session.token}
         displayName={session.user.displayName}

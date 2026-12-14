@@ -42,3 +42,15 @@ struct AddStudentDetails: AsyncMigration {
         }
     }
 }
+
+// R36 needs a new migration because existing installations have already run
+// AddAccountProfile. A missing preference lets old clients keep their default.
+struct AddDefaultPickup: AsyncMigration {
+    func prepare(on db: any Database) async throws {
+        try await db.schema(Account.schema).field("default_pickup", .string).update()
+    }
+
+    func revert(on db: any Database) async throws {
+        try await db.schema(Account.schema).deleteField("default_pickup").update()
+    }
+}

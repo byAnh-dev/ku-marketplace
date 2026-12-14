@@ -57,6 +57,120 @@ import VaporTesting
         })
     }
 
+    @Test func profilePreferencesSurviveLoginAndStayScopedToTheOwner() async throws {
+        try await withApp(configure: { app in
+            _ = try await configureApplication(app, seedListings: [])
+        }) { app in
+            let user = Account(displayName: "Seller", email: email, passwordHash: try await app.password.async.hash(password))
+            user.verified = true
+            try await user.create(on: app.db)
+            let owner = try user.requireID()
+            let peer = Account(displayName: "Buyer", email: "buyer@ku.edu", passwordHash: "unused")
+            peer.verified = true
+            try await peer.create(on: app.db)
+            let buyer = try peer.requireID()
+            let peerToken = try await issueSession(for: peer, on: app.db).token
+            let token = try await login(app).token
+            let item = Listing(id: "lamp", title: "Lamp", description: "Blue", priceCents: 900,
+                               condition: "Good", category: "Home", sellerDisplayName: "Seller",
+                               pickupArea: "Kansas Union", photoURLs: [])
+            try await Catalog(database: app.db).add(item, ownerID: owner.uuidString)
+            // Make the offer before the rename to check that history resolves live identities.
+            let offer = try await app.testing().sendRequest(.POST, "api/v1/listings/lamp/offers", beforeRequest: { req in
+                req.headers.bearerAuthorization = .init(token: peerToken)
+                try req.content.encode(MakeOfferBody(amountCents: 700, note: nil))
+            })
+            try #require(offer.status == .created)
+
+            // Update a live listing and thread without changing the existing pickup.
+            let prefs = ["defaultPickup": " watson library ", "avatarPreset": "owl"]
+            let response = try await save(app, token: token, name: "  Jay Lee  ", details: prefs)
+            try #require(response.status == .ok)
+            let restored = try await login(app).user
+            #expect(restored.defaultPickup == "Watson Library")
+            #expect(restored.avatarURL == "preset:owl")
+            #expect(restored.displayName == "Jay Lee")
+            let other = try await me(app, token: peerToken)
+            #expect(other.defaultPickup == nil && other.avatarURL == nil)
+            let detail = try await app.testing().sendRequest(.GET, "api/v1/listings/lamp")
+            let inbox = try await app.testing().sendRequest(.GET, "api/v1/conversations", beforeRequest: { req in
+                req.headers.bearerAuthorization = .init(token: peerToken)
+            })
+            for view in [detail, inbox] {
+                #expect(view.status == .ok)
+                #expect(view.body.string.contains("Jay Lee"))
+                #expect(view.body.string.contains("preset:owl"))
+                #expect(!view.body.string.contains("Watson Library"))
+                #expect(!view.body.string.contains(email))
+            }
+            #expect(detail.body.string.contains("Kansas Union"))
+            let board = try await app.testing().sendRequest(.GET, "api/v1/me/offers", beforeRequest: { req in
+                req.headers.bearerAuthorization = .init(token: peerToken)
+            })
+            #expect(try board.content.decode(OffersBoard.self).sent.first?.counterparty == "Jay Lee")
+            let published = try await app.testing().sendRequest(.POST, "api/v1/listings", beforeRequest: { req in
+                req.headers.bearerAuthorization = .init(token: token)
+                try req.content.encode(CreateListingBody(title: "Monitor", description: "Test monitor",
+                    priceCents: 1000, category: "Electronics", condition: "Good", pickupArea: "Kansas Union"))
+            })
+            try #require(published.status == .created)
+            let listing = try published.content.decode(Listing.self)
+            #expect(listing.sellerDisplayName == "Jay Lee")
+            #expect(listing.pickupArea == "Kansas Union")
+            #expect(try await me(app, token: token).defaultPickup == "Watson Library")
+            for invalid in [["defaultPickup": "Apartment 12"], ["avatarPreset": "unknown"]] {
+                let failed = try await save(app, token: token, name: "Wrong", details: invalid)
+                #expect(failed.status == .badRequest)
+            }
+            let ambiguous = try await save(app, token: token, name: "Wrong", remove: true, details: prefs)
+            #expect(ambiguous.status == .badRequest)
+            #expect(try await me(app, token: token).displayName == "Jay Lee")
+            let reset = try await save(app, token: token, name: "New Initials", remove: true,
+                                       details: ["defaultPickup": "To be arranged"])
+            let profile = try reset.content.decode(PublicUser.self)
+            #expect(profile.avatarURL == nil && profile.defaultPickup == "To be arranged")
+        }
+    }
+
+    @Test func outgoingBlocksStayPrivateAndUnblockingPreservesTheOtherDirection() async throws {
+        try await withApp(configure: { app in
+            _ = try await configureApplication(app, seedListings: [])
+        }) { app in
+            func student(_ name: String) async throws -> (UUID, String) {
+                let account = Account(displayName: name, email: name + "@ku.edu", passwordHash: "unused")
+                account.verified = true
+                try await account.create(on: app.db)
+                let session = try await issueSession(for: account, on: app.db)
+                return (session.user.id, session.token)
+            }
+            let (a, first) = try await student("First")
+            let (b, second) = try await student("Second")
+            let (c, third) = try await student("Third")
+            func request(_ token: String?, _ peer: UUID? = nil) async throws -> TestingHTTPResponse {
+                let path = "api/v1/me/blocks" + (peer.map { "/" + $0.uuidString } ?? "")
+                return try await app.testing().sendRequest(peer == nil ? .GET : .DELETE, path, beforeRequest: { req in
+                    if let token { req.headers.bearerAuthorization = .init(token: token) }
+                })
+            }
+            _ = try await setUserBlock(true, actor: a, peer: b, on: app.db)
+            _ = try await setUserBlock(true, actor: b, peer: a, on: app.db)
+            _ = try await setUserBlock(true, actor: c, peer: a, on: app.db)
+            #expect(try await request(nil).status == .unauthorized)
+            #expect(try await request(nil, b).status == .unauthorized)
+            #expect(try await request(third, b).status == .noContent)
+            let rows = try await request(first)
+            #expect(try rows.content.decode([[String: String]].self) == [["id": b.uuidString, "displayName": "Second"]])
+            for _ in 0..<2 {
+                #expect(try await request(first, b).status == .noContent)
+            }
+            #expect(try await request(first).content.decode([[String: String]].self).isEmpty)
+            let state = try await blockState(actor: a, peer: b, on: app.db)
+            #expect(!state.blockedByMe && !state.canMessage)
+            #expect(try await request(second, a).status == .noContent)
+            #expect(try await blockState(actor: a, peer: b, on: app.db).canMessage)
+        }
+    }
+
     @Test func studentDetailsPersistPrivatelyAndCanBeCleared() async throws {
         try await withApp(configure: { app in
             _ = try await configureApplication(app, seedListings: [])

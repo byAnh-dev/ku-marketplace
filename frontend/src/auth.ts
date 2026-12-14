@@ -14,6 +14,7 @@ export type PublicUser = StudentDetails & ListingDetails & {
   displayName: string;
   email: string;
   verified: boolean;
+  defaultPickup?: string;
   avatarURL?: string | null;
   needsProfileSetup: boolean;
 };
@@ -62,6 +63,7 @@ function verifiedUser(data: unknown): PublicUser {
   const user = data as Partial<PublicUser> | null;
   if (!user || typeof user.id !== 'string' || typeof user.displayName !== 'string' ||
       typeof user.email !== 'string' || user.verified !== true ||
+      (user.defaultPickup != null && typeof user.defaultPickup !== 'string') ||
       (user.avatarURL != null && typeof user.avatarURL !== 'string') ||
       (user.gender !== undefined && typeof user.gender !== 'string') ||
       (user.major !== undefined && typeof user.major !== 'string') ||
@@ -74,6 +76,7 @@ function verifiedUser(data: unknown): PublicUser {
   }
   return {
     id: user.id, displayName: user.displayName, email: user.email, verified: user.verified,
+    ...(user.defaultPickup && { defaultPickup: user.defaultPickup }),
     avatarURL: user.avatarURL, needsProfileSetup: user.needsProfileSetup ?? false,
     ...(user.major && { major: user.major }),
     ...(user.classYear && { classYear: user.classYear }),
@@ -85,7 +88,7 @@ function verifiedUser(data: unknown): PublicUser {
 
 /** Omit avatar to keep the existing photo, or pass null to remove it. */
 export async function updateProfile(token: string, displayName: string, avatar?: ProfilePhoto | null,
-  details?: StudentDetails & ListingDetails): Promise<PublicUser> {
+  details?: StudentDetails & ListingDetails & { defaultPickup?: string; avatarPreset?: string }): Promise<PublicUser> {
   const name = displayName.trim();
   // Match Swift's Character count. Older devices can defer complex names to the server.
   const length = typeof Intl !== 'undefined' && Intl.Segmenter
@@ -101,7 +104,7 @@ export async function updateProfile(token: string, displayName: string, avatar?:
   }
   const form = new FormData();
   form.append('displayName', name);
-  for (const key of ['major', 'classYear', 'gender', 'school', 'expectedGraduationYear'] as const) {
+  for (const key of ['major', 'classYear', 'gender', 'school', 'expectedGraduationYear', 'defaultPickup', 'avatarPreset'] as const) {
     const value = details?.[key];
     if (value !== undefined) form.append(key, value.trim());
   }

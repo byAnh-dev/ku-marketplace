@@ -256,6 +256,7 @@ import VaporTesting
             app.migrations.add(AddAccountModeration())
             app.migrations.add(AddAccountProfile())
             app.migrations.add(AddStudentDetails())
+            app.migrations.add(AddDefaultPickup())
             app.migrations.add(AddSellerIdentity())
             try await app.autoMigrate()
             // Simulate a stop after prepare commits but before Fluent records completion.
@@ -296,6 +297,7 @@ import VaporTesting
             app.migrations.add(AddAccountModeration())
             app.migrations.add(AddAccountProfile())
             app.migrations.add(AddStudentDetails())
+            app.migrations.add(AddDefaultPickup())
             app.migrations.add(AddSellerIdentity())
             app.migrations.add(CreateListings(seedRows: []))
             try await app.autoMigrate()

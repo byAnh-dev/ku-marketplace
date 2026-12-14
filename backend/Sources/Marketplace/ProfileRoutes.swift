@@ -10,6 +10,8 @@ private struct ProfileUpdate: Sendable {
     let major: String?
     let school: String?
     let expectedGraduationYear: String?
+    let defaultPickup: String?
+    let avatarPreset: String?
     let avatar: File?
     let removeAvatar: Bool
 
@@ -35,7 +37,7 @@ private struct ProfileUpdate: Sendable {
             defer { part = MultipartPart(body: ByteBuffer()) }
             guard let key = part.name,
                   ["displayName", "avatar", "removeAvatar", "gender", "classYear", "major",
-                   "school", "expectedGraduationYear"].contains(key),
+                   "school", "expectedGraduationYear", "defaultPickup", "avatarPreset"].contains(key),
                   fields[key] == nil else {
                 invalid = true
                 return
@@ -74,6 +76,27 @@ private struct ProfileUpdate: Sendable {
         classYear = try detail("classYear", limit: 32)
         if let classYear, !["", "Freshman", "Sophomore", "Junior", "Senior", "Graduate", "Professional", "Other"].contains(classYear) {
             throw Abort(.badRequest, reason: "Choose a class year from the list.")
+        }
+
+        // R36 uses the publishing allowlist. Omitting the field preserves a
+        // preference saved from another device. No listing is edited here.
+        if let raw = try detail("defaultPickup", limit: 80) {
+            guard let pickup = PickupLocations.canonical(raw) else {
+                throw Abort(.badRequest, reason: "Choose an approved campus pickup location.")
+            }
+            defaultPickup = pickup
+        } else {
+            defaultPickup = nil
+        }
+
+        // R38 stores only recognized local icons. A request must choose exactly
+        // one operation when changing a portrait, even on older clients.
+        avatarPreset = try detail("avatarPreset", limit: 24)
+        if let preset = avatarPreset {
+            guard ["sunflower", "owl", "basketball", "books"].contains(preset),
+                  fields["avatar"] == nil, fields["removeAvatar"] == nil else {
+                throw Abort(.badRequest, reason: "Choose one built-in avatar or a photo.")
+            }
         }
         // Only the decoded image bytes determine the stored file type and path.
         avatar = fields["avatar"].map { File(data: $0, filename: "avatar") }
@@ -117,6 +140,8 @@ func registerProfileRoutes(_ app: Application) {
                 guard user.suspendedAt == nil else { throw Abort(.forbidden, reason: "This account is suspended.") }
                 let oldAvatar = user.avatarURL
                 user.displayName = update.name
+                if let pickup = update.defaultPickup { user.defaultPickup = pickup }
+                if let preset = update.avatarPreset { user.avatarURL = "preset:" + preset }
                 if let gender = update.gender { user.gender = gender.isEmpty ? nil : gender }
                 if let year = update.classYear { user.classYear = year.isEmpty ? nil : year }
                 if let major = update.major { user.major = major.isEmpty ? nil : major }
@@ -132,7 +157,7 @@ func registerProfileRoutes(_ app: Application) {
             await storage.discard(uploaded, listingID: key, on: req)
             throw error
         }
-        if let previous = saved.oldAvatar, previous != saved.profile.avatarURL {
+        if let previous = saved.oldAvatar, !previous.hasPrefix("preset:"), previous != saved.profile.avatarURL {
             await storage.discard([previous], listingID: key, on: req)
         }
         return saved.profile

@@ -6,6 +6,7 @@ final class Account: Model, @unchecked Sendable {
     static let schema = "marketplace_users"
     @ID(key: .id) var id: UUID?
     @Field(key: "display_name") var displayName: String
+    @OptionalField(key: "default_pickup") var defaultPickup: String?
     @OptionalField(key: "avatar_url") var avatarURL: String?
     @OptionalField(key: "needs_profile_setup") var needsProfileSetup: Bool?
     @OptionalField(key: "gender") var gender: String?
@@ -92,6 +93,7 @@ struct PublicUser: Content {
     let id: UUID
     let displayName: String
     let avatarURL: String?
+    let defaultPickup: String?
     let needsProfileSetup: Bool
     // Returned only to the account owner. Listing responses use their own projection.
     let gender: String?
@@ -105,6 +107,7 @@ struct PublicUser: Content {
     init(_ user: Account, googleLinked: Bool) throws {
         self.id = try user.requireID()
         self.displayName = user.displayName
+        self.defaultPickup = user.defaultPickup
         self.avatarURL = user.avatarURL
         self.needsProfileSetup = user.needsProfileSetup ?? false
         self.gender = user.gender

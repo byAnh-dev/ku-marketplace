@@ -3,13 +3,29 @@ import { Image, Text, View } from 'react-native';
 import { photoURL } from './api';
 import { colors, fonts } from './MarketUI';
 
+// Stable keys travel through the existing listing and conversation projections.
+// Render them locally so a preset never turns into an image request.
+export const presets = [
+  { id: 'sunflower', name: 'Sunflower', icon: '🌻' },
+  { id: 'owl', name: 'Owl', icon: '🦉' },
+  { id: 'basketball', name: 'Basketball', icon: '🏀' },
+  { id: 'books', name: 'Books', icon: '📚' },
+];
+
 type Props = { name: string; avatarURL?: string | null; size: number };
 
 export function ProfileAvatar({ name, avatarURL, size }: Props) {
   const [failedURI, setFailedURI] = useState<string>();
   const path = avatarURL?.trim();
   const circle = { width: size, height: size, borderRadius: size / 2 };
-  if (path) {
+  const preset = presets.find(item => path === 'preset:' + item.id);
+  if (preset) return (
+    <View accessible accessibilityRole="image" accessibilityLabel={preset.name + ' avatar'}
+      style={[circle, { backgroundColor: colors.pale, alignItems: 'center', justifyContent: 'center' }]}>
+      <Text style={{ fontSize: size * 0.54 }}>{preset.icon}</Text>
+    </View>
+  );
+  if (path && !path.startsWith('preset:')) {
     const uri = /^(file|content|blob|data|ph|assets-library):/i.test(path) ? path : photoURL(path);
     if (uri !== failedURI) {
       return (

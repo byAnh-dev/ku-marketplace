@@ -3,9 +3,11 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { pickAvatar } from './avatarPicker';
 import { AvatarSelectionError } from './avatarPhoto';
 import { AccountRequestError, classYears, updateProfile, type ProfilePhoto, type PublicUser, type Session, type StudentDetails } from './auth';
-import { Action, colors, Sheet, u } from './MarketUI';
+import { Action, Chip, colors, Sheet, u } from './MarketUI';
 import { OwnSellerIdentity } from './SellerIdentity';
-import { ProfileAvatar } from './ProfileAvatar';
+import { pickupLocations } from './listingChoices';
+import { BlockedAccounts } from './BlockedAccounts';
+import { ProfileAvatar, presets } from './ProfileAvatar';
 import { ApiError, myListings } from './api';
 
 type Props = {
@@ -53,13 +55,14 @@ export function ProfileScreen(props: Props) {
             <Text style={u.title}>Student details</Text>
             <Text style={u.small}>Only you</Text>
           </View>
-          {[['Class year', user.classYear], ['Major', user.major], ['Gender', user.gender]].map(([label, value]) => (
+          {[['Class year', user.classYear], ['Major', user.major], ['Gender', user.gender], ['Default pickup', user.defaultPickup || pickupLocations[0]]].map(([label, value]) => (
             <View key={label} style={[u.between, s.detailRow]}>
               <Text style={u.body}>{label}</Text>
               <Text style={[value ? u.label : u.small, s.detailValue]}>{value || 'Not set'}</Text>
             </View>
           ))}
         </View>
+        <BlockedAccounts token={props.session.token} onExpired={props.onExpired} />
         {!!authError && <Text accessibilityRole="alert" style={u.error}>{authError}</Text>}
         <Action label="Log out" kind="quiet" disabled={signingOut} onPress={onSignOut} />
       </ScrollView>
@@ -107,6 +110,9 @@ function releasePreview(uri?: string) {
 function ProfileEditor({ session: { user, token }, onSaved, onExpired, onSignOut, authError, signingOut, close }: Props & { close: () => void }) {
   const setup = user.needsProfileSetup;
   const [name, setName] = useState(user.displayName);
+  const [pickup, setPickup] = useState(user.defaultPickup || pickupLocations[0]);
+  const [choosingPickup, setChoosingPickup] = useState(false);
+  const [preset, setPreset] = useState<string>();
   const [major, setMajor] = useState(user.major ?? '');
   const [school, setSchool] = useState(user.school ?? '');
   const [year, setYear] = useState(user.expectedGraduationYear ?? '');
@@ -115,7 +121,7 @@ function ProfileEditor({ session: { user, token }, onSaved, onExpired, onSignOut
   const [choosingYear, setChoosingYear] = useState(false);
   // Undefined keeps the saved portrait. Null removes it.
   const [photo, setPhoto] = useState<ProfilePhoto | null>();
-  const preview = photo === undefined ? user.avatarURL : photo?.uri;
+  const preview = preset ? 'preset:' + preset : photo === undefined ? user.avatarURL : photo?.uri;
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'picking' | 'saving' | null>(null);
   const disabled = !!busy || signingOut;
@@ -136,6 +142,7 @@ function ProfileEditor({ session: { user, token }, onSaved, onExpired, onSignOut
       const asset = await pickAvatar();
       if (!asset) return;
       if (!mounted.current) { releasePreview(asset.uri); return; }
+      setPreset(undefined);
       setPhoto(asset);
     } catch (error) {
       if (mounted.current) setError(error instanceof AvatarSelectionError
@@ -146,6 +153,8 @@ function ProfileEditor({ session: { user, token }, onSaved, onExpired, onSignOut
     }
   }
 
+  // Skip finishes onboarding with the saved identity. The editor keeps the
+  // unsaved draft on validation or network errors so the student can retry.
   async function save(skip: boolean) {
     if (signingOut || inFlight.current) return;
     inFlight.current = true;
@@ -156,6 +165,8 @@ function ProfileEditor({ session: { user, token }, onSaved, onExpired, onSignOut
         ? await updateProfile(token, user.displayName)
         : await updateProfile(token, name, photo, {
           major, gender, classYear,
+          ...(pickup !== (user.defaultPickup || pickupLocations[0]) && { defaultPickup: pickup }),
+          ...(preset && { avatarPreset: preset }),
           // Don't republish a detail cleared in another session on an unrelated edit.
           ...(school.trim() !== (user.school ?? '') && { school }),
           ...(year.trim() !== (user.expectedGraduationYear ?? '') && { expectedGraduationYear: year }),
@@ -190,11 +201,20 @@ function ProfileEditor({ session: { user, token }, onSaved, onExpired, onSignOut
             <View style={u.wrap}>
               <Action label={preview ? 'Change photo' : 'Add photo'} title={busy === 'picking' ? 'Preparing photo…' : undefined}
                 disabled={disabled} onPress={pick} />
-              {!!preview && <Action label="Remove photo" kind="quiet" disabled={disabled}
-                onPress={() => { setPhoto(user.avatarURL ? null : undefined); setError(''); }} />}
+              {!!preview && !preview.startsWith('preset:') && <Action label="Remove photo" kind="quiet" disabled={disabled}
+                onPress={() => { setPreset(undefined); setPhoto(user.avatarURL ? null : undefined); setError(''); }} />}
             </View>
             <Text style={u.small}>JPEG, PNG or HEIC up to 5 MiB</Text>
           </View>
+        </View>
+        <View style={u.wrap}>
+          {presets.map(item => (
+            <Chip key={item.id} label={'Choose ' + item.name + ' avatar'} title={item.icon + ' ' + item.name}
+              disabled={disabled} selected={preview === 'preset:' + item.id}
+              onPress={() => { setPhoto(undefined); setPreset(item.id); setError(''); }} />
+          ))}
+          <Chip label="Use initials" selected={!preview} disabled={disabled}
+            onPress={() => { setPreset(undefined); setPhoto(user.avatarURL ? null : undefined); setError(''); }} />
         </View>
         <View style={{ gap: 6 }}>
           <Text style={u.label}>Display name</Text>
@@ -222,6 +242,15 @@ function ProfileEditor({ session: { user, token }, onSaved, onExpired, onSignOut
       </View>
       <View style={[u.card, s.details]}>
         <View style={{ gap: 4 }}>
+          <Text style={u.title}>Default pickup</Text>
+          <Text style={u.small}>Only you can see this preference. You can change the location on each new listing.</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="Default pickup" accessibilityValue={{ text: pickup }}
+            disabled={disabled} onPress={() => setChoosingPickup(true)} style={[u.input, u.between]}>
+            <Text style={[u.body, { flex: 1 }]}>{pickup}</Text>
+            <View style={s.chevron} />
+          </Pressable>
+        </View>
+        <View style={{ gap: 4 }}>
           <Text style={u.title}>Student details</Text>
           <Text style={u.small}>Optional and visible only to you.</Text>
         </View>
@@ -246,6 +275,18 @@ function ProfileEditor({ session: { user, token }, onSaved, onExpired, onSignOut
             value={gender} onChangeText={setGender} />
         </View>
       </View>
+      {choosingPickup && <Sheet title="Default pickup" onClose={() => setChoosingPickup(false)}>
+        <View>
+          {pickupLocations.map(place => (
+            <Pressable key={place} accessibilityRole="button" accessibilityLabel={place}
+              accessibilityState={{ selected: place === pickup }} style={[u.between, s.yearRow]}
+              onPress={() => { setPickup(place); setChoosingPickup(false); }}>
+              <Text style={[u.body, { flex: 1 }, place === pickup && { color: colors.blue }]}>{place}</Text>
+              {place === pickup && <Text style={{ color: colors.blue }}>✓</Text>}
+            </Pressable>
+          ))}
+        </View>
+      </Sheet>}
       {choosingYear && <Sheet title="Class year" onClose={() => setChoosingYear(false)}>
         <View>
           {([...classYears, ''] as const).map(year => (

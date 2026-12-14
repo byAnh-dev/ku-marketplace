@@ -26,6 +26,7 @@ import { listingConditions, pickupLocations } from './listingChoices';
 type Props = {
   token: string;
   displayName: string;
+  defaultPickup?: string;
   avatarURL?: string | null;
   offers: SellerOffers;
   footer: ReactElement<ComponentProps<typeof TabBar>>;
@@ -39,7 +40,7 @@ type LoadState =
   | { phase: 'ready'; rows: OwnedListing[] }
   | { phase: 'error'; message: string; expired: boolean };
 
-export function MyListings({ token, offers, displayName, avatarURL, footer, onBack, onOpen, onViewOwned, onSessionExpired }: Props) {
+export function MyListings({ token, offers, displayName, avatarURL, defaultPickup, footer, onBack, onOpen, onViewOwned, onSessionExpired }: Props) {
   const [state, setState] = useState<LoadState>({ phase: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [section, setSection] = useState('All');
@@ -100,6 +101,7 @@ export function MyListings({ token, offers, displayName, avatarURL, footer, onBa
   if (creating)
     return (
       <ListingForm
+        defaultPickup={defaultPickup}
         token={token}
         onBack={backToList}
         onSessionExpired={onSessionExpired}
@@ -346,6 +348,7 @@ function listingErrors(draft: CreateListingBody, price: string): Record<string, 
 }
 
 function ListingForm({
+  defaultPickup,
   token,
   onBack,
   onSaved,
@@ -359,6 +362,7 @@ function ListingForm({
   onSaved: (listing: Listing) => void;
   onSessionExpired: () => void;
   initial?: OwnedListing;
+  defaultPickup?: string;
   footer?: ReactElement<ComponentProps<typeof TabBar>>;
   onReload?: () => void;
 }) {
@@ -371,7 +375,10 @@ function ListingForm({
   const [tags, setTags] = useState(initialTags);
   const [category, setCategory] = useState(initial?.listing.category ?? '');
   const [condition, setCondition] = useState(initial?.listing.condition ?? 'Good');
-  const [pickupArea, setPickupArea] = useState(initial?.listing.pickupArea || pickupLocations[0]);
+  // A draft snapshots the preference once. Edits always retain the published pickup.
+  const startingPickup = initial?.listing.pickupArea ||
+    (defaultPickup && pickupLocations.includes(defaultPickup) ? defaultPickup : pickupLocations[0]);
+  const [pickupArea, setPickupArea] = useState(startingPickup);
   const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -457,7 +464,7 @@ function ListingForm({
   function changeTab(tab: Tab) {
     if (busy || picking) return;
     if (title || description || price || originalPrice || tags || category ||
-        pickupArea !== pickupLocations[0] || condition !== 'Good' || photos.length) {
+        pickupArea !== startingPickup || condition !== 'Good' || photos.length) {
       setDestination(tab);
       return;
     }

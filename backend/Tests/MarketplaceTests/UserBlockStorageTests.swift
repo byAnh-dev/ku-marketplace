@@ -22,6 +22,7 @@ import VaporTesting
             app.migrations.add(AddAccountModeration())
             app.migrations.add(AddAccountProfile())
             app.migrations.add(AddStudentDetails())
+            app.migrations.add(AddDefaultPickup())
             app.migrations.add(AddSellerIdentity())
             app.migrations.add(CreateUserBlocks())
             try await app.autoMigrate()
