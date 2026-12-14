@@ -15,7 +15,7 @@ import { MakeOffer, ReportListing } from './ListingActions';
 import { ListingOffers, OfferLoadError, type SellerOffers } from './OffersScreen';
 import { postedLabel } from './dates';
 import { Conversation, inbox } from './messaging';
-import { Action, asMoney, colors, fonts, Icon, u } from './MarketUI';
+import { Action, asMoney, colors, fonts, Icon, paymentNotice, u } from './MarketUI';
 import { MarketplaceStateScreen } from './MarketplaceStateScreen';
 import { ProfileAvatar } from './ProfileAvatar';
 import { SellerIdentity } from './SellerIdentity';
@@ -204,7 +204,7 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
               <Text style={u.title}>Campus safety</Text>
             </View>
             <Text style={u.body}>Pickup: {item.pickupArea}</Text>
-            <Text style={u.small}>Meet in a public campus spot and pay in person. KU Marketplace never handles payments.</Text>
+            <Text style={u.small}>{paymentNotice}</Text>
           </View>
           <View style={u.card}>
             <View style={u.row}>
@@ -236,7 +236,6 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
               {contactError}
             </Text>
           )}
-          <Text style={u.small}>Buyers and sellers arrange pickup and payment themselves.</Text>
         </>
       )}
       {zoom && !!photos[index] && (

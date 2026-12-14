@@ -1,3 +1,13 @@
+/*
+ * TrustSafetyTests.swift | KU Marketplace | EECS 581
+ * Purpose: Verify moderation access, reports and public rules.
+ * Inputs: Test accounts, reports and isolated API requests.
+ * Outputs: Policy, privacy and permission assertions.
+ * First tracked: 2026-12-04 by Rijul Poudel. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Swift Testing and VaporTesting.
+ */
+
 @testable import Marketplace
 import Fluent
 import Foundation
@@ -184,6 +194,7 @@ import VaporTesting
             let page = try response.content.decode(RulesPage.self)
             #expect(!page.lastUpdated.isEmpty)
             #expect(page.paymentDisclaimer.contains("does not handle payments"))
+            #expect(page.paymentDisclaimer.contains("hold funds or guarantee items"))
             #expect(page.meetingSafety.count >= 3)
             #expect(page.sections.map(\.title).contains("Prohibited items"))
             #expect(page.sections.first?.items.contains { $0.contains("Weapons") } == true)

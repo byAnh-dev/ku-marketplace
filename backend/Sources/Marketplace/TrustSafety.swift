@@ -1,3 +1,13 @@
+/*
+ * TrustSafety.swift | KU Marketplace | EECS 581
+ * Purpose: Define reporting, moderation and marketplace policy data.
+ * Inputs: Report fields, moderator actions and rules content.
+ * Outputs: Database records and public policy responses.
+ * First tracked: 2026-12-04 by Rijul Poudel. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Fluent and Vapor.
+ */
+
 import Fluent
 import Foundation
 import Vapor
@@ -179,10 +189,11 @@ struct RulesPage: Content {
 }
 
 enum TrustSafetyContent {
-    static let lastUpdated = "2026-11-22"
+    static let lastUpdated = "2026-12-13"
 
     static let paymentDisclaimer = """
-    KU Marketplace does not handle payments. Pay in person after inspecting the \
+    Students pay each other outside the app. KU Marketplace does not handle payments, \
+    hold funds or guarantee items. Meet in public on campus. Pay in person after inspecting the \
     item, and never send money, gift cards or crypto to someone you have not met.
     """
 

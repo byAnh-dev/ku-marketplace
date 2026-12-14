@@ -1,3 +1,13 @@
+/*
+ * ui.test.cjs | KU Marketplace | EECS 581
+ * Purpose: Check account, listing, messaging and offer workflows.
+ * Inputs: Simulated requests, device controls and test users.
+ * Outputs: UI assertions and request history checks.
+ * First tracked: 2026-11-08 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: React and the Node.js test runner.
+ */
+
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { test } = require('node:test');
@@ -1060,6 +1070,8 @@ test('a signed-in buyer sends an offer from listing details and opens the matchi
   const { h, ui } = await openDetails(t);
   await press(ui, `Make offer on ${listing.title}`);
 
+  const notices = ui.container.queryAll(n => n.type === 'Text' && text(n).includes('hold funds or guarantee items'));
+  assert.equal(notices.length, 2, 'details and offer sheet each carry the payment notice');
   await fill(ui, 'Offer amount in dollars', '99.00');
   await press(ui, 'Send offer');
   assert.equal(h.requests.filter(r => r.url.includes('/offers')).length, 0, 'an offer above asking must not be sent');
@@ -1173,7 +1185,13 @@ test('reserve moves an active listing to reserved and can be undone', async t =>
   const { h, ui } = await openManagedListings(t);
   const finish = h.defer(`/api/v1/listings/${listing.id}/status`);
 
-  await press(ui, `Reserve ${listing.title}`);
+  await press(ui, 'Reserve ' + listing.title);
+  assert.ok(hasText(ui, 'Existing chats stay open'));
+  await press(ui, 'Cancel listing action');
+  assert.equal(h.requests.filter(r => r.url.endsWith('/status')).length, 0);
+  await press(ui, 'Reserve ' + listing.title);
+  await press(ui, 'Confirm reservation');
+  assert.equal(control(ui, 'Confirm reservation').props.disabled, true);
   const request = h.requests.find(r => r.url.endsWith(`/listings/${listing.id}/status`));
   assert.equal(request.method, 'POST');
   assert.equal(request.headers.get('If-Match'), 'initial');

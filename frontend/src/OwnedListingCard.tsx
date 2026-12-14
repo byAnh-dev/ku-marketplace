@@ -1,3 +1,13 @@
+/*
+ * OwnedListingCard.tsx | KU Marketplace | EECS 581
+ * Purpose: Confirm seller actions and reject stale changes.
+ * Inputs: Owned listing, revision, session and action callbacks.
+ * Outputs: Inventory card, confirmations and update results.
+ * First tracked: 2026-11-22 by sreeja-na. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: React Native and the marketplace API.
+ */
+
 import { useRef, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image as AssetImage } from 'expo-image';
@@ -30,7 +40,7 @@ type Props = {
 // title, condition badge, pale-blue actions and red Mark Sold treatment.
 export function OwnedListingCard(p: Props) {
   const { listing, status } = p.item;
-  const [confirmation, setConfirmation] = useState<'sold' | 'deleted' | null>(null);
+  const [confirmation, setConfirmation] = useState<'sold' | 'reserved' | 'deleted' | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [stale, setStale] = useState(false);
@@ -42,6 +52,19 @@ export function OwnedListingCard(p: Props) {
     fontWeight: loaded ? undefined : ('700' as const),
   };
   const locked = p.disabled || busy;
+
+  // The sheet only selects a target. Confirm sends the displayed revision,
+  // so a concurrent offer acceptance cannot be overwritten by a stale card.
+  const prompt = confirmation === 'reserved' ? {
+    title: 'Reserve “' + listing.title + '”?', label: 'Confirm reservation', action: 'Reserve',
+    body: 'This hides the listing from Browse and pauses new offers. Existing chats stay open.',
+  } : confirmation === 'sold' ? {
+    title: 'Mark “' + listing.title + '” as sold?', label: 'Confirm mark sold', action: 'Mark as Sold',
+    body: 'It will be removed from browse and chats become read-only.',
+  } : {
+    title: 'Delete this listing?', label: 'Confirm delete', action: 'Delete',
+    body: "This removes the listing from browse and your studio. This can't be undone.",
+  };
 
   async function update(target: OwnedListing['status']) {
     if (inFlight.current || locked || stale) return;
@@ -133,7 +156,7 @@ export function OwnedListingCard(p: Props) {
             <>
               <View style={s.actions}>
                 {status === 'active' && action(`Edit ${listing.title}`, 'Edit', p.onEdit)}
-                {status === 'active' && action(`Reserve ${listing.title}`, 'Reserve', () => update('reserved'))}
+                {status === 'active' && action(`Reserve ${listing.title}`, 'Reserve', () => setConfirmation('reserved'))}
                 {(status === 'sold' || status === 'reserved') &&
                   action(`Make ${listing.title} active`, 'Mark Active', () => update('active'))}
                 {(status === 'active' || status === 'reserved') &&
@@ -156,7 +179,7 @@ export function OwnedListingCard(p: Props) {
       )}
       {!!confirmation && (
         <Sheet
-          title={confirmation === 'sold' ? 'Mark “' + listing.title + '” as sold?' : 'Delete this listing?'}
+          title={prompt.title}
           onClose={() => {
             if (!locked) {
               setConfirmation(null);
@@ -172,11 +195,7 @@ export function OwnedListingCard(p: Props) {
               </Text>
             </View>
           )}
-          <Text style={u.body}>
-            {confirmation === 'sold'
-              ? 'It will be removed from browse and chats become read-only.'
-              : "This removes the listing from browse and your studio. This can't be undone."}
-          </Text>
+          <Text style={u.body}>{prompt.body}</Text>
           {!!error && (
             <Text style={u.error} accessibilityRole="alert">
               {error}
@@ -184,15 +203,15 @@ export function OwnedListingCard(p: Props) {
           )}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={confirmation === 'sold' ? 'Confirm mark sold' : 'Confirm delete'}
+            accessibilityLabel={prompt.label}
             disabled={locked || stale}
             onPress={() => update(confirmation)}
-            style={[s.confirmButton, confirmation === 'sold' && { backgroundColor: '#0051ba' }]}
+            style={[s.confirmButton, confirmation !== 'deleted' && { backgroundColor: '#0051ba' }]}
           >
             {busy ? (
               <ActivityIndicator color="white" />
             ) : (
-              <Text style={s.confirmText}>{confirmation === 'sold' ? 'Mark as Sold' : 'Delete'}</Text>
+              <Text style={s.confirmText}>{prompt.action}</Text>
             )}
           </Pressable>
           <Pressable

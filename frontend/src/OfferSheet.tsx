@@ -1,6 +1,16 @@
+/*
+ * OfferSheet.tsx | KU Marketplace | EECS 581
+ * Purpose: Collect a buyer offer or a counteroffer.
+ * Inputs: Price bounds, prior amount and submit callback.
+ * Outputs: Validated cents, optional note and payment notice.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: React Native and shared marketplace controls.
+ */
+
 import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
-import { Action, asMoney, colors, fonts, Sheet, u } from './MarketUI';
+import { Action, asMoney, colors, fonts, paymentNotice, Sheet, u } from './MarketUI';
 import { MarketplaceGlyph } from './MarketplaceGlyph';
 
 type Props = {
@@ -85,7 +95,7 @@ export function OfferSheet({ title, asking, previous, busy, error, onClose, onSu
       </View>
       <View style={u.row}>
         <MarketplaceGlyph name="shield" size={20} />
-        <Text style={[u.small, s.details]}>Discuss the offer in Messages. Pay in person after inspecting the item.</Text>
+        <Text style={[u.small, s.details]}>{paymentNotice}</Text>
       </View>
       {!!error && !validation && <Text accessibilityRole="alert" style={u.error}>{error}</Text>}
       <View style={s.group}>

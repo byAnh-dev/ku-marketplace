@@ -12,6 +12,9 @@ import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 import { Image } from 'expo-image';
 import type { ReactNode } from 'react';
 
+// Keep the transaction terms visible even when the public rules request fails.
+export const paymentNotice = 'Students pay each other outside the app. KU Marketplace does not handle payments, hold funds or guarantee items. Meet in public on campus and inspect the item before paying.';
+
 export const colors = {
   ink: '#17202c',
   muted: '#626c7b',
