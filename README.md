@@ -1,6 +1,12 @@
 # KU Marketplace
 
-An iOS-first marketplace for University of Kansas students. This Team 19 starter has a Swift/Vapor HTTP API in `backend/` and an Expo/React Native TypeScript app in `frontend/`. Public browsing runs without credentials or cloud services. The catalog starts with two active sample items and one sold item.
+KU students can list items, negotiate offers and arrange campus pickups. The app uses a Swift/Vapor HTTP API in `backend/` and Expo with React Native and TypeScript in `frontend/`. Public browsing runs without credentials or cloud services. The catalog starts with two active sample items and one sold item.
+
+## Final release · Sprint 4
+
+Open **Profile → Edit Profile** to update your display name, choose a built-in avatar or photo, and set a default pickup location. Use **Profile → Blocked accounts** to review or remove your blocks.
+
+The [Sprint 4 release record](SPRINT-4.md) maps R35–R38 to **11 planned and 11 delivered story points** and includes verification steps. Earlier sprint work is tracked separately.
 
 ## Sprint 3 · Requirement 25 · Save favorite listings
 
@@ -34,7 +40,7 @@ The browser suite exercises Chrome and WebKit at 360 and 375 px. It checks touch
 4. On a **physical phone**, create `frontend/.env.local` with the line `EXPO_PUBLIC_API_URL=http://<computer-LAN-IP>:8080`. Use your computer's LAN IP address. Connect both devices to the same trusted network and check that the phone can open the health URL. Restart Metro after changing the URL. Never put secrets in an `EXPO_PUBLIC_*` variable.
 5. Run `npm start` and scan the QR code with an Expo Go client compatible with SDK 58. On a Mac with Xcode and an installed iOS simulator, press **i**; for a local native build use `npx expo run:ios`. On Windows use a physical device or Android emulator. To stop the API, run `docker compose down`.
 
-## Try the starter
+## Try the marketplace
 
 Open the marketplace, search for **DORM** (a word in the lamp description), open the lamp and return to your results. Clear search to restore all active items. Listings with no photos have a placeholder. Details load from the server when opened.
 
@@ -87,7 +93,7 @@ SecureStore and interaction on an iOS or Android device.
 
 With the API running, run `node tests/api-smoke.mjs` from the root. For a full Sprint 2 pass over the client contract, run `API_URL=http://localhost:8080 SMOKE_TOKEN=<verified account token> node tests/sprint2-smoke.mjs`; it publishes, uploads a photo, browses with filters and sort across pages, edits under `If-Match`, marks sold and cleans up, and skips with a message when no token is supplied. It publishes twice, so a fresh account avoids the five-per-ten-minutes quota. Set `API_URL` if using a different host or port. In `frontend/`, run `npm run typecheck` and `npx expo export --platform ios` to check the TypeScript and bundle. GitHub Actions runs these checks and the API smoke test when the repository is pushed. A bundle export does not replace a simulator test.
 
-## Sprint scope and next steps
+## Sprint 1 background and deployment notes
 
 The `sprint-1` backend connects SQLite-backed account sessions to publishing
 and My Listings. See [the backend integration contract](backend/README.md)
