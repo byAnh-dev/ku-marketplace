@@ -1,3 +1,13 @@
+/*
+ * VerificationEmail.swift | KU Marketplace | EECS 581
+ * Purpose: Prepare verification messages and select the delivery method.
+ * Inputs: Recipient, verification token and delivery settings.
+ * Outputs: Email request or development preview.
+ * First tracked: 2026-11-22 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor and the configured email provider.
+ */
+
 import Vapor
 
 /// Resend accepts both formats in one request. Keep the one-time URL unchanged in plain text.

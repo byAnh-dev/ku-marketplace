@@ -1,3 +1,13 @@
+/*
+ * EditListingForm.tsx | KU Marketplace | EECS 581
+ * Purpose: Present the shared create and edit fields.
+ * Inputs: Draft, field errors and action callbacks.
+ * Outputs: Listing form and user edits.
+ * First tracked: 2026-11-22 by sreeja-na. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import type { ReactNode } from 'react';
 import { ScrollView, Text, TextInput, View } from 'react-native';
 import { Action, Chip, u } from './MarketUI';

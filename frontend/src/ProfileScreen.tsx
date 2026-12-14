@@ -1,3 +1,13 @@
+/*
+ * ProfileScreen.tsx | KU Marketplace | EECS 581
+ * Purpose: Edit the signed-in student’s public identity and private preferences.
+ * Inputs: Current profile, edits and optional photo.
+ * Outputs: Preview, saved session data and field feedback.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { pickAvatar } from './avatarPicker';
@@ -71,6 +81,7 @@ export function ProfileScreen(props: Props) {
   );
 }
 
+// Keep inventory loading independent so a catalog failure never blocks profile edits.
 function ListingSummary({ token, onExpired }: { token: string; onExpired: () => void }) {
   const [counts, setCounts] = useState<{ active: number; reserved: number; sold: number }>();
   const [failed, setFailed] = useState(false);
@@ -103,6 +114,7 @@ function ListingSummary({ token, onExpired }: { token: string; onExpired: () => 
   );
 }
 
+// Browser picks own a temporary object URL. Server URLs and device URIs are borrowed.
 function releasePreview(uri?: string) {
   if (uri?.startsWith('blob:')) URL.revokeObjectURL(uri);
 }

@@ -1,3 +1,12 @@
+/*
+ * Routes.swift | KU Marketplace | EECS 581
+ * Purpose: Serve public browsing and protected listing operations.
+ * Inputs: HTTP parameters, session and catalog.
+ * Outputs: Listing responses, revisions and status codes.
+ * First tracked: 2026-11-08 by sreeja-na. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor and Fluent.
+ */
 
 import Foundation
 import Vapor

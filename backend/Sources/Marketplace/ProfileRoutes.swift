@@ -1,3 +1,13 @@
+/*
+ * ProfileRoutes.swift | KU Marketplace | EECS 581
+ * Purpose: Validate and save profile changes as one account update.
+ * Inputs: Verified session and multipart form.
+ * Outputs: Updated owner profile or validation error.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor and Fluent.
+ */
+
 import Fluent
 import Foundation
 import MultipartKit
@@ -111,6 +121,8 @@ private struct ProfileUpdate: Sendable {
     }
 }
 
+// The session chooses the account. Decode uploads before the database write,
+// then clean up either the failed upload or the superseded portrait.
 func registerProfileRoutes(_ app: Application) {
     let storage = PhotoStorage(publicDirectory: app.directory.publicDirectory)
     app.on(.POST, "api", "v1", "auth", "profile", body: .collect(maxSize: "6mb")) { req async throws -> PublicUser in

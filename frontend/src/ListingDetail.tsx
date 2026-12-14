@@ -1,3 +1,13 @@
+/*
+ * ListingDetail.tsx | KU Marketplace | EECS 581
+ * Purpose: Show a listing with its current seller identity and available actions.
+ * Inputs: Listing ID, viewer session and navigation callbacks.
+ * Outputs: Details, seller profile and buyer controls.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ApiError, detail, Listing, ownedListing, photoURL } from './api';

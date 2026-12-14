@@ -1,3 +1,13 @@
+/*
+ * libheif.d.ts | KU Marketplace | EECS 581
+ * Purpose: Describe the HEIF decoder consumed by the browser picker.
+ * Inputs: libheif-js module contract.
+ * Outputs: Type declarations for decoding and releasing images.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: libheif-js.
+ */
+
 declare module 'libheif-js/wasm-bundle' {
   interface HeifImage {
     is_primary(): boolean;

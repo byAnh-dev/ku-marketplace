@@ -1,3 +1,13 @@
+/*
+ * avatarPicker.web.ts | KU Marketplace | EECS 581
+ * Purpose: Prepare a browser photo, converting HEIC when necessary.
+ * Inputs: Image file and browser decoding APIs.
+ * Outputs: Upload blob and preview URL.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Browser file APIs and libheif-js.
+ */
+
 import type { ProfilePhoto } from './auth';
 import { AvatarSelectionError, checkAvatarSize } from './avatarPhoto';
 

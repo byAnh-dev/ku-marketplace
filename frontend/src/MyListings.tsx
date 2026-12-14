@@ -1,3 +1,13 @@
+/*
+ * MyListings.tsx | KU Marketplace | EECS 581
+ * Purpose: Manage seller inventory and initialize new drafts from private preferences.
+ * Inputs: Seller session, listing revisions and default pickup.
+ * Outputs: Seller Studio, drafts and publication results.
+ * First tracked: 2026-12-13 by KU Marketplace team. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { cloneElement, useEffect, useRef, useState, type ComponentProps, type ReactElement } from 'react';
 import { ActivityIndicator, Button, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { File } from 'expo-file-system';

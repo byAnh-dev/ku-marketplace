@@ -1,3 +1,13 @@
+/*
+ * auth.ts | KU Marketplace | EECS 581
+ * Purpose: Validate session responses and encode profile updates.
+ * Inputs: Sign-in fields, stored session or profile form.
+ * Outputs: Verified user data and local session changes.
+ * First tracked: 2026-11-08 by Rijul Poudel. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import * as credentials from './sessionStore';
 import { apiBase, type PickedPhoto } from './api';
 
@@ -27,6 +37,8 @@ export class AccountRequestError extends Error {
 }
 
 async function request(path: string, body?: object, token?: string): Promise<AccountResponse> {
+  // Let fetch generate multipart boundaries. Photo uploads get a longer
+  // timeout than account requests, especially on mobile connections.
   const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), multipart ? 60000 : 15000);

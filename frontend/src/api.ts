@@ -1,3 +1,13 @@
+/*
+ * api.ts | KU Marketplace | EECS 581
+ * Purpose: Send catalog and account-scoped marketplace requests.
+ * Inputs: Request parameters, credentials and cancellation signals.
+ * Outputs: Typed results or structured API errors.
+ * First tracked: 2026-11-03 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { Platform } from 'react-native';
 
 const host = Platform.OS === 'android' ? '10.0.2.2' : '127.0.0.1';

@@ -1,10 +1,13 @@
-/**
- * BlockedAccounts.tsx | KU Marketplace | Sprint 4, R37
- * Maintained by the KU Marketplace team. See Git history for authors and dates.
- * Reads the current session's outgoing blocks and confirms individual removals.
- * Inputs are a session token and expiry handler. The server owns both directions
- * of the block, so this view never infers that a conversation can resume.
+/*
+ * BlockedAccounts.tsx | KU Marketplace | EECS 581
+ * Purpose: Review and remove outgoing blocks without changing the peer’s choice.
+ * Inputs: Session token and expiry handler.
+ * Outputs: Confirmation, retry and empty states.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
  */
+
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Text, View } from 'react-native';
 import { ApiError } from './api';

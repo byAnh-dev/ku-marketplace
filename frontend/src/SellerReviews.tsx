@@ -1,3 +1,13 @@
+/*
+ * SellerReviews.tsx | KU Marketplace | EECS 581
+ * Purpose: Display feedback for a listing’s seller.
+ * Inputs: Listing identifier and review response.
+ * Outputs: Ratings, comments and loading states.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { apiBase } from './api';

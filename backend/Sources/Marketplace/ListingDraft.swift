@@ -1,3 +1,13 @@
+/*
+ * ListingDraft.swift | KU Marketplace | EECS 581
+ * Purpose: Validate publish and edit requests before persistence.
+ * Inputs: Submitted listing fields and existing values.
+ * Outputs: Normalized draft or field errors.
+ * First tracked: 2026-11-08 by Rijul Poudel. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor and Fluent.
+ */
+
 import Foundation
 import Vapor
 

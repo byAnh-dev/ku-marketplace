@@ -1,3 +1,13 @@
+/*
+ * AuthRoutes.swift | KU Marketplace | EECS 581
+ * Purpose: Register, verify and authenticate student accounts.
+ * Inputs: Account forms, verification tokens or sessions.
+ * Outputs: Account responses and session changes.
+ * First tracked: 2026-11-08 by Rijul Poudel. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor and Fluent.
+ */
+
 import Fluent
 import Vapor
 

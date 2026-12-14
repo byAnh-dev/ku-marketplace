@@ -1,3 +1,13 @@
+/*
+ * ListingLinks.tsx | KU Marketplace | EECS 581
+ * Purpose: Create shareable links and accept recognized listing IDs.
+ * Inputs: Listing ID, QR text or incoming URL.
+ * Outputs: Share controls and validated listing navigation.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { useCallback, useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
@@ -5,6 +15,8 @@ import { Action, colors, Icon, Sheet, u } from './MarketUI';
 import { ListingCamera } from './ListingCamera';
 
 const scheme = 'kumarketplace://listing/';
+// Native builds can publish web links when a site is configured. Otherwise
+// share the app scheme so a recipient never gets the developer's API host.
 function webOrigin() {
   const configured = process.env.EXPO_PUBLIC_WEB_URL;
   if (configured && /^https?:\/\/[\w.:-]+\/?$/.test(configured)) return configured.replace(/\/$/, '');

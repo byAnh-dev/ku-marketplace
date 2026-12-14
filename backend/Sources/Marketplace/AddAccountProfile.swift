@@ -1,3 +1,13 @@
+/*
+ * AddAccountProfile.swift | KU Marketplace | EECS 581
+ * Purpose: Migrate profile data without replacing accounts.
+ * Inputs: Existing user schema.
+ * Outputs: Nullable portrait, student and pickup fields.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor and Fluent.
+ */
+
 import Fluent
 import SQLKit
 import Vapor

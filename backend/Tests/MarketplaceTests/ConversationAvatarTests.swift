@@ -1,3 +1,13 @@
+/*
+ * ConversationAvatarTests.swift | KU Marketplace | EECS 581
+ * Purpose: Verify peer names, portraits and participant privacy.
+ * Inputs: Isolated test accounts and database fixtures.
+ * Outputs: Pass or failure details for each test case.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Swift Testing and VaporTesting.
+ */
+
 @testable import Marketplace
 import Fluent
 import Foundation

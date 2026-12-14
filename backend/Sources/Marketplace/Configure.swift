@@ -1,3 +1,12 @@
+/*
+ * Configure.swift | KU Marketplace | EECS 581
+ * Purpose: Initialize the database and mount API handlers in dependency order.
+ * Inputs: Vapor application, storage settings and seed rows.
+ * Outputs: Migrated store and configured routes.
+ * First tracked: 2026-11-08 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor and Fluent.
+ */
 
 import Fluent
 import FluentSQLiteDriver
@@ -75,6 +84,8 @@ func configureApplication(
     app.migrations.add(CreateOffers())
     app.migrations.add(LinkOffersToMessages())
     app.migrations.add(CreateFavorites())
+    // Keep each upgrade independently recorded. Databases with photos
+    // already enabled still need the later preference and seller fields.
     app.migrations.add(AddAccountProfile())
     app.migrations.add(AddStudentDetails())
     app.migrations.add(AddDefaultPickup())

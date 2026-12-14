@@ -1,3 +1,13 @@
+/*
+ * avatarPhoto.ts | KU Marketplace | EECS 581
+ * Purpose: Enforce the profile upload size limit.
+ * Inputs: Image byte count.
+ * Outputs: Selection error for files over 5 MiB.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 export class AvatarSelectionError extends Error {}
 
 export function checkAvatarSize(bytes: number) {

@@ -1,3 +1,13 @@
+/*
+ * ProfileTests.swift | KU Marketplace | EECS 581
+ * Purpose: Verify profile persistence, rollback, public identity and directional blocks.
+ * Inputs: Isolated test accounts and database fixtures.
+ * Outputs: Pass or failure details for each test case.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Swift Testing and VaporTesting.
+ */
+
 @testable import Marketplace
 import Fluent
 import FluentSQL
@@ -68,7 +78,6 @@ import VaporTesting
             let peer = Account(displayName: "Buyer", email: "buyer@ku.edu", passwordHash: "unused")
             peer.verified = true
             try await peer.create(on: app.db)
-            let buyer = try peer.requireID()
             let peerToken = try await issueSession(for: peer, on: app.db).token
             let token = try await login(app).token
             let item = Listing(id: "lamp", title: "Lamp", description: "Blue", priceCents: 900,

@@ -1,3 +1,13 @@
+/*
+ * ListingCamera.tsx | KU Marketplace | EECS 581
+ * Purpose: Request native camera access and scan a listing code.
+ * Inputs: Camera permission and QR frames.
+ * Outputs: Decoded text or camera guidance.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { useState } from 'react';
 import { Text } from 'react-native';
 import { Action, u } from './MarketUI';

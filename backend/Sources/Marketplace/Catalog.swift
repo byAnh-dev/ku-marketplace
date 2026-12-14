@@ -1,3 +1,12 @@
+/*
+ * Catalog.swift | KU Marketplace | EECS 581
+ * Purpose: Resolve active inventory and apply seller changes.
+ * Inputs: Filters, listing IDs and authenticated owner actions.
+ * Outputs: Public listings or revisioned seller records.
+ * First tracked: 2026-11-03 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor and Fluent.
+ */
 
 import Foundation
 import Fluent

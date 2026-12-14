@@ -1,3 +1,13 @@
+/*
+ * MessageScreens.tsx | KU Marketplace | EECS 581
+ * Purpose: Show the inbox and synchronize an open conversation.
+ * Inputs: Session, peer data and message events.
+ * Outputs: Thread history, offer actions and read receipts.
+ * First tracked: 2026-11-22 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { messageId } from './messageId';
 import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';

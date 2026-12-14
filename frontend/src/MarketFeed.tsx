@@ -1,3 +1,13 @@
+/*
+ * MarketFeed.tsx | KU Marketplace | EECS 581
+ * Purpose: Browse, search and refine the live catalog.
+ * Inputs: Query, filters and account actions.
+ * Outputs: Listing cards, navigation and search feedback.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { useEffect, useState } from 'react';
 import { Image as SymbolImage } from 'expo-image';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';

@@ -1,3 +1,13 @@
+/*
+ * MeetupPanel.tsx | KU Marketplace | EECS 581
+ * Purpose: Guide participants through pickup and review actions.
+ * Inputs: Conversation, offer and session.
+ * Outputs: Confirmation controls and review feedback.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ApiError, authenticatedRequest } from './api';

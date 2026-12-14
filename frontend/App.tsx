@@ -1,3 +1,13 @@
+/*
+ * App.tsx | KU Marketplace | EECS 581
+ * Purpose: Coordinate session restoration, tabs and detail navigation.
+ * Inputs: Session state, deep links and navigation actions.
+ * Outputs: Current screen and account-scoped state.
+ * First tracked: 2026-11-03 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, SafeAreaView, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';

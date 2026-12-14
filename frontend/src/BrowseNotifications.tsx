@@ -1,3 +1,13 @@
+/*
+ * BrowseNotifications.tsx | KU Marketplace | EECS 581
+ * Purpose: Match unread counts to conversations.
+ * Inputs: Session and unread thread summaries.
+ * Outputs: Selectable alerts on Browse.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { ApiError } from './api';

@@ -1,3 +1,13 @@
+/*
+ * BlockRoutes.swift | KU Marketplace | EECS 581
+ * Purpose: Manage outgoing blocks without exposing incoming blocks.
+ * Inputs: Verified actor, conversation or blocked account ID.
+ * Outputs: Block list, updated permissions or empty success response.
+ * First tracked: 2026-11-22 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor and Fluent.
+ */
+
 import Fluent
 import FluentSQL
 import Vapor

@@ -1,3 +1,13 @@
+/*
+ * ListingRecord.swift | KU Marketplace | EECS 581
+ * Purpose: Map stored listings to client-visible fields.
+ * Inputs: SQLite rows and listing metadata.
+ * Outputs: Listing values and schema migrations.
+ * First tracked: 2026-11-08 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor and Fluent.
+ */
+
 import Fluent
 import Foundation
 import SQLKit

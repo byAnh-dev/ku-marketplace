@@ -1,3 +1,13 @@
+/*
+ * sellerIdentity.test.cjs | KU Marketplace | EECS 581
+ * Purpose: Verify seller summary validation and display.
+ * Inputs: Local fixtures and simulated client events.
+ * Outputs: Pass or failure details for each test case.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Node.js test runner.
+ */
+
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const path = require('node:path');

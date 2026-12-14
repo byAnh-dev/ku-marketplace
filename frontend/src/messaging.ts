@@ -1,3 +1,13 @@
+/*
+ * messaging.ts | KU Marketplace | EECS 581
+ * Purpose: Exchange and merge conversation updates.
+ * Inputs: Session, thread cursor and outgoing messages.
+ * Outputs: Ordered messages and participant state.
+ * First tracked: 2026-11-22 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { authenticatedRequest, type OfferView, type OwnedListing } from './api';
 
 export type Conversation = {

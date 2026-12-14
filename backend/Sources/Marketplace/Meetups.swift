@@ -1,3 +1,13 @@
+/*
+ * Meetups.swift | KU Marketplace | EECS 581
+ * Purpose: Track pickup confirmations and buyer feedback after an accepted offer.
+ * Inputs: Offer participants, confirmation actions and ratings.
+ * Outputs: Meetup state and public seller reviews.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor and Fluent.
+ */
+
 import Fluent
 import FluentSQL
 import Foundation
@@ -32,6 +42,7 @@ struct CreateMeetups: AsyncMigration {
                       WHERE a.listing_id = l.listing_id AND a.status = 'accepted')
                 """).run()
             try await sql.raw("""
+                -- Link the accepted offer and meetup in the same transaction.
                 CREATE TRIGGER IF NOT EXISTS start_meetup AFTER UPDATE OF status ON offers
                 WHEN OLD.status = 'pending' AND NEW.status = 'accepted'
                 BEGIN
@@ -124,6 +135,8 @@ private func handleMeetup(_ req: Request, _ action: MeetupAction) async throws -
         switch action {
         case .read: break
         case .confirm, .review:
+            // Begin a SQLite write transaction before checking eligibility.
+            // A competing confirmation must see the previous commit.
             try await sql.raw("UPDATE meetups SET eligible = eligible WHERE 0").run()
             guard try await AuthCredential.query(on: db)
                 .filter(\.$userID == actor).filter(\.$kind == "session")

@@ -1,6 +1,8 @@
 /**
  * profile.spec.cjs | KU Marketplace, Sprint 4 | Dec 13, 2026
- * KU Marketplace team with OpenAI Codex. Uses Playwright and the Expo web export.
+ * Authors: KU Marketplace team with OpenAI Codex. First tracked 2026-12-13.
+ * Inputs: Playwright phone viewport, exported site and simulated profile responses.
+ * Outputs: Assertions on navigation, layout and form state.
  * Drives the profile editor at phone widths with a disposable API fixture.
  * Fails on clipped controls, lost preferences or incorrect profile actions.
  */

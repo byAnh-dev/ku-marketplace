@@ -1,3 +1,12 @@
+/*
+ * MessagingHistory.swift | KU Marketplace | EECS 581
+ * Purpose: Read threads with current peer names, portraits and permissions.
+ * Inputs: Authenticated participant and pagination cursor.
+ * Outputs: Inbox summaries and private message pages.
+ * First tracked: 2026-11-22 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor and Fluent.
+ */
 
 import Fluent
 import FluentSQL
@@ -56,6 +65,8 @@ func registerMessagingHistory(_ secured: RoutesBuilder) {
             throw Abort(.internalServerError)
         }
 
+        // Resolve the opposite participant for each thread. The two block
+        // joins distinguish the viewer's own choice from read-only access.
         var inbox = try await sql.raw("""
             SELECT c.id,
                    c.listing_id AS listingId,

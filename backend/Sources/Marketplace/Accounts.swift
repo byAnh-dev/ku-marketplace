@@ -1,3 +1,13 @@
+/*
+ * Accounts.swift | KU Marketplace | EECS 581
+ * Purpose: Model accounts and credentials, separating private fields from listing data.
+ * Inputs: Account rows and verification state.
+ * Outputs: Owner profiles and session responses.
+ * First tracked: 2026-11-08 by Rijul Poudel. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor and Fluent.
+ */
+
 import Fluent
 import Vapor
 

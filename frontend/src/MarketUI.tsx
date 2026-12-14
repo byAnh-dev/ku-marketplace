@@ -1,3 +1,13 @@
+/*
+ * MarketUI.tsx | KU Marketplace | EECS 581
+ * Purpose: Share accessible controls and visual styles across the app.
+ * Inputs: Action labels, selected states and content.
+ * Outputs: Tabs, sheets, chips and themed controls.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import type { ReactNode } from 'react';

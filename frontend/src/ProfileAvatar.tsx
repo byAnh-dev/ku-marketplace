@@ -1,3 +1,13 @@
+/*
+ * ProfileAvatar.tsx | KU Marketplace | EECS 581
+ * Purpose: Render the same portrait across profile, listings and chat.
+ * Inputs: Display name, optional image or preset, and size.
+ * Outputs: Portrait, built-in icon or initials.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { useState } from 'react';
 import { Image, Text, View } from 'react-native';
 import { photoURL } from './api';
@@ -40,6 +50,7 @@ export function ProfileAvatar({ name, avatarURL, size }: Props) {
     }
   }
 
+  // Derive initials at render time so renames and image failures use the current name.
   const parts = name.trim().split(/\s+/);
   const initials = [parts[0], parts.length > 1 ? parts[parts.length - 1] : '']
     .map((word) => Array.from(word)[0])

@@ -1,3 +1,13 @@
+/*
+ * SellerIdentity.tsx | KU Marketplace | EECS 581
+ * Purpose: Validate and display public seller information.
+ * Inputs: Seller summary or account session.
+ * Outputs: Verification and response statistics.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ApiError, apiBase, authenticatedRequest } from './api';

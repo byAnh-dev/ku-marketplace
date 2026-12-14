@@ -1,8 +1,19 @@
+/*
+ * ListingCamera.web.tsx | KU Marketplace | EECS 581
+ * Purpose: Decode QR codes from a browser camera or file.
+ * Inputs: Video frames or a selected image.
+ * Outputs: Decoded text or a recovery prompt.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Browser media APIs and jsQR.
+ */
+
 import { useEffect, useRef, useState } from 'react';
 import { Text } from 'react-native';
 import jsQR from 'jsqr';
 import { u } from './MarketUI';
 
+// Bound the pixel buffer for both live frames and high-resolution file uploads.
 function decode(image: HTMLVideoElement | ImageBitmap, w: number, h: number, canvas: HTMLCanvasElement) {
   const scale = Math.min(1, 1024 / Math.max(w, h));
   const width = canvas.width = Math.round(w * scale);
@@ -25,6 +36,7 @@ export function ListingCamera({read}: {read: (code: string) => void}) {
     let closed = false;
     let stream: MediaStream | undefined;
     let timer: ReturnType<typeof setInterval> | undefined;
+    // Release the camera when the scanner closes, including during permission prompts.
     function stop() {
       clearInterval(timer);
       stream?.getTracks().forEach(t => t.stop());

@@ -1,3 +1,13 @@
+/*
+ * AddListingExtras.swift | KU Marketplace | EECS 581
+ * Purpose: Upgrade existing listings for optional price and tag metadata.
+ * Inputs: Listing schema.
+ * Outputs: Columns for original prices and features.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: Vapor and Fluent.
+ */
+
 import Fluent
 import SQLKit
 import Vapor

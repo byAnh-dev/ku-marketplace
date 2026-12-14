@@ -1,3 +1,13 @@
+/*
+ * avatarPicker.ts | KU Marketplace | EECS 581
+ * Purpose: Select a native portrait for upload.
+ * Inputs: Device image selection.
+ * Outputs: Profile asset, cancellation or selection error.
+ * First tracked: 2026-12-13 by AnhHoang23. See Git history for contributors.
+ * Maintenance: KU Marketplace team, 2026-12-13. OpenAI Codex assisted release work.
+ * Dependencies: TypeScript and the Expo project.
+ */
+
 import * as ImagePicker from 'expo-image-picker';
 import type { ProfilePhoto } from './auth';
 import { checkAvatarSize } from './avatarPhoto';
