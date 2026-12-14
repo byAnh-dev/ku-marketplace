@@ -1,0 +1,16 @@
+import { useState } from 'react';
+import { Text } from 'react-native';
+import { Action, u } from './MarketUI';
+
+export function ListingCamera({ read }: { read: (code: string) => void }) {
+  const { CameraView, useCameraPermissions } = require('expo-camera') as typeof import('expo-camera');
+  const [permission, request] = useCameraPermissions();
+  const [failed, fail] = useState(false);
+  if (failed || permission?.canAskAgain === false && !permission.granted)
+    return <Text style={u.small}>Camera unavailable. Paste a link below, or enable camera access in Settings.</Text>;
+  if (!permission?.granted)
+    return <Action label="Allow camera access" onPress={() => request().catch(() => fail(true))} />;
+  return <CameraView style={{ width:'100%', aspectRatio:1, borderRadius:18, overflow:'hidden' }}
+    facing="back" barcodeScannerSettings={{ barcodeTypes:['qr'] }}
+    onBarcodeScanned={({data}) => read(data)} onMountError={() => fail(true)} />;
+}

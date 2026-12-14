@@ -11,6 +11,30 @@ struct CreateListingBody: Content {
     let category: String?
     let condition: String?
     let pickupArea: String?
+    var originalPriceCents: Int? = nil
+    var featureTags: [String]? = nil
+    var clearsOriginalPrice = false
+
+    private enum CodingKeys: String, CodingKey {
+        case title, description, priceCents, category, condition, pickupArea, originalPriceCents, featureTags
+    }
+}
+
+extension CreateListingBody {
+    // Older clients omit both keys. Only an explicit null or empty tag list removes a value.
+    init(from decoder: any Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        title = try fields.decodeIfPresent(String.self, forKey: .title)
+        description = try fields.decodeIfPresent(String.self, forKey: .description)
+        priceCents = try fields.decodeIfPresent(Int.self, forKey: .priceCents)
+        category = try fields.decodeIfPresent(String.self, forKey: .category)
+        condition = try fields.decodeIfPresent(String.self, forKey: .condition)
+        pickupArea = try fields.decodeIfPresent(String.self, forKey: .pickupArea)
+        originalPriceCents = try fields.decodeIfPresent(Int.self, forKey: .originalPriceCents)
+        clearsOriginalPrice = fields.contains(.originalPriceCents) && originalPriceCents == nil
+        featureTags = try fields.decodeIfPresent([String].self, forKey: .featureTags)
+        if fields.contains(.featureTags), featureTags == nil { featureTags = [] }
+    }
 }
 
 /// Field-level failures, rendered by the route as `422` with a field map so the
@@ -29,6 +53,9 @@ struct FieldErrorBody: Content {
 struct ListingDraft {
     let title, description, category, condition, pickupArea: String
     let priceCents: Int
+    let originalPriceCents: Int?
+    let clearsOriginalPrice: Bool
+    let featureTags: [String]?
 
     /// Lowest and highest accepted price, in cents ($0.01 to $100,000.00).
     static let priceRange = 1...10_000_000
@@ -61,6 +88,30 @@ struct ListingDraft {
             fields["priceCents"] = "Price must be between $0.01 and $100,000.00."
         }
 
+        if let original = body.originalPriceCents {
+            if !Self.priceRange.contains(original) {
+                fields["originalPriceCents"] = "Original price must be between $0.01 and $100,000.00."
+            } else if let priceCents, original < priceCents {
+                fields["originalPriceCents"] = "Original price must be at least the asking price."
+            }
+        }
+
+        var tags: [String] = []
+        var seen: Set<String> = []
+        for value in body.featureTags ?? [] {
+            let tag = trimmed(value)
+            guard !tag.isEmpty else { continue }
+            guard tag.count <= 32, !tag.contains(where: \.isNewline) else {
+                fields["featureTags"] = "Use one line and up to 32 characters per tag."
+                break
+            }
+            if seen.insert(tag.lowercased()).inserted { tags.append(tag) }
+            if tags.count > 6 {
+                fields["featureTags"] = "Use up to 6 feature tags."
+                break
+            }
+        }
+
         let pickupArea = PickupLocations.canonical(trimmed(body.pickupArea))
         if pickupArea == nil {
             fields["pickupArea"] = "Pickup must be one of the approved public locations."
@@ -75,6 +126,9 @@ struct ListingDraft {
         self.category = category
         self.condition = condition
         self.priceCents = priceCents
+        self.originalPriceCents = body.originalPriceCents
+        self.clearsOriginalPrice = body.clearsOriginalPrice
+        self.featureTags = body.featureTags == nil ? nil : tags
         self.pickupArea = pickupArea
     }
 }

@@ -19,6 +19,7 @@ export const fonts = {
 export const asMoney = (cents: number) =>
   '$' + (cents / 100).toLocaleString('en-US', { minimumFractionDigits: cents % 100 ? 2 : 0, maximumFractionDigits: 2 });
 const icons = {
+  Share: require('../assets/market-design/share.svg'),
   Browse: require('../assets/market-design/browse.svg'),
   Messages: require('../assets/market-design/messages.svg'),
   Saved: require('../assets/market-design/saved.svg'),

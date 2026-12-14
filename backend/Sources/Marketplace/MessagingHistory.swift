@@ -9,6 +9,7 @@ private struct InboxConversation: Content {
     let listingTitle: String
     let listingStatus: String
     let peerDisplayName: String
+    let peerAvatarURL: String?
     let isBuyer: Bool
     var latestMessage: String?
     let latestAt: Date?
@@ -27,6 +28,8 @@ private struct HistoryQuery: Decodable {
 private struct HistoryPage: Content {
     let items: [MessageView]
     let offers: [OfferView]
+    let peerDisplayName: String
+    let peerAvatarURL: String?
     let hasOlder: Bool
     let hasNewer: Bool
     let blockedByMe: Bool
@@ -34,7 +37,9 @@ private struct HistoryPage: Content {
     let listingStatus: String
 }
 
-private struct SequenceBounds: Decodable {
+private struct HistoryMetadata: Decodable {
+    let peerDisplayName: String
+    let peerAvatarURL: String?
     let oldest: Int?
     let newest: Int?
 }
@@ -57,6 +62,7 @@ func registerMessagingHistory(_ secured: RoutesBuilder) {
                    l.title AS listingTitle,
                    l.status AS listingStatus,
                    peer.display_name AS peerDisplayName,
+                   peer.avatar_url AS peerAvatarURL,
                    latest.body AS latestMessage,
                    latest.created_at AS latestAt,
                    l.price_cents AS priceCents,
@@ -163,8 +169,11 @@ func registerMessagingHistory(_ secured: RoutesBuilder) {
                 messages.reverse()
             }
 
-            guard let bounds = try await sql.raw("""
+            // Empty polls still need the current profile when a peer changes or removes their photo.
+            guard let metadata = try await sql.raw("""
                 SELECT
+                    display_name AS peerDisplayName,
+                    avatar_url AS peerAvatarURL,
                     (
                         SELECT MIN(sequence)
                         FROM messages
@@ -175,7 +184,9 @@ func registerMessagingHistory(_ secured: RoutesBuilder) {
                         FROM messages
                         WHERE conversation_id = \(bind: id)
                     ) AS newest
-                """).first(decoding: SequenceBounds.self),
+                FROM marketplace_users
+                WHERE id = \(bind: peer)
+                """).first(decoding: HistoryMetadata.self),
 
                 let listing = try await ListingRecord
                     .query(on: db)
@@ -197,9 +208,8 @@ func registerMessagingHistory(_ secured: RoutesBuilder) {
             // Return the current decisions separately so loaded cards can update.
             let rows = try await OfferRecord.query(on: db)
                 .filter(\.$conversationID == id).sort(\.$messageSequence, .ascending).all()
-            let peerName = rows.isEmpty ? "" : try await Account.find(peer, on: db)?.displayName ?? "Student"
             let offers = try rows.map {
-                try OfferView(offer: $0, listingTitle: listing.title, counterparty: peerName, viewer: actor)
+                try OfferView(offer: $0, listingTitle: listing.title, counterparty: metadata.peerDisplayName, viewer: actor)
             }
             let bySequence = Dictionary(uniqueKeysWithValues: zip(rows.map(\.messageSequence), offers))
             let items = try messages.map { row in
@@ -209,22 +219,24 @@ func registerMessagingHistory(_ secured: RoutesBuilder) {
             }
 
             let hasOlder = items.first.map {
-                (bounds.oldest ?? $0.sequence) < $0.sequence
+                (metadata.oldest ?? $0.sequence) < $0.sequence
             } ?? (
                 query.after != nil &&
-                bounds.oldest != nil
+                metadata.oldest != nil
             )
 
             let hasNewer = items.last.map {
-                (bounds.newest ?? $0.sequence) > $0.sequence
+                (metadata.newest ?? $0.sequence) > $0.sequence
             } ?? (
                 query.before != nil &&
-                bounds.newest != nil
+                metadata.newest != nil
             )
 
             return HistoryPage(
                 items: items,
                 offers: offers,
+                peerDisplayName: metadata.peerDisplayName,
+                peerAvatarURL: metadata.peerAvatarURL,
                 hasOlder: hasOlder,
                 hasNewer: hasNewer,
                 blockedByMe: blocks.blockedByMe,

@@ -15,7 +15,8 @@ import {
 import { AddPhotos, PhotoPicker } from './PhotoPicker';
 import { EditListingForm } from './EditListingForm';
 import { OwnedListingCard } from './OwnedListingCard';
-import { Action, Chip, Icon, Sheet, TabBar, type Tab, asMoney, u } from './MarketUI';
+import { Action, Chip, Sheet, TabBar, type Tab, asMoney, u } from './MarketUI';
+import { ProfileAvatar } from './ProfileAvatar';
 import { MarketplaceStateScreen } from './MarketplaceStateScreen';
 import { Image } from 'react-native';
 import { photoThumbnailURL } from './api';
@@ -25,6 +26,7 @@ import { listingConditions, pickupLocations } from './listingChoices';
 type Props = {
   token: string;
   displayName: string;
+  avatarURL?: string | null;
   offers: SellerOffers;
   footer: ReactElement<ComponentProps<typeof TabBar>>;
   onBack: () => void;
@@ -37,7 +39,7 @@ type LoadState =
   | { phase: 'ready'; rows: OwnedListing[] }
   | { phase: 'error'; message: string; expired: boolean };
 
-export function MyListings({ token, offers, displayName, footer, onBack, onOpen, onViewOwned, onSessionExpired }: Props) {
+export function MyListings({ token, offers, displayName, avatarURL, footer, onBack, onOpen, onViewOwned, onSessionExpired }: Props) {
   const [state, setState] = useState<LoadState>({ phase: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [section, setSection] = useState('All');
@@ -134,9 +136,9 @@ export function MyListings({ token, offers, displayName, footer, onBack, onOpen,
         </View>
         <View style={[u.card, { padding: 16, gap: 16 }]}>
           <View style={u.row}>
-            <Icon name="Profile" size={38} />
-            <View style={{ flex: 1 }}>
-              <Text style={u.title}>{displayName}</Text>
+            <ProfileAvatar name={displayName} avatarURL={avatarURL} size={38} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text numberOfLines={2} style={u.title}>{displayName}</Text>
               <Text style={u.small}>Campus seller</Text>
             </View>
             <Text style={u.small}>KU verified</Text>
@@ -294,6 +296,22 @@ function EditListing({
 
 const conditions = listingConditions;
 
+function dollarsToCents(text: string) {
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return NaN;
+  const [dollars, cents = ''] = text.split('.');
+  return Number(dollars) * 100 + Number(cents.padEnd(2, '0'));
+}
+
+function parseFeatureTags(text: string) {
+  const tags = new Map<string, string>();
+  for (const item of text.split(',')) {
+    const tag = item.trim();
+    const key = tag.normalize().toLowerCase();
+    if (tag && !tags.has(key)) tags.set(key, tag);
+  }
+  return [...tags.values()];
+}
+
 function listingErrors(draft: CreateListingBody, price: string): Record<string, string> {
   const errors: Record<string, string> = {};
   function checkText(field: 'title' | 'description' | 'category' | 'pickupArea', label: string, max: number) {
@@ -306,10 +324,23 @@ function listingErrors(draft: CreateListingBody, price: string): Record<string, 
   if (!pickupLocations.includes(draft.pickupArea)) errors.pickupArea = 'Choose a pickup location.';
   if (!conditions.includes(draft.condition)) errors.condition = 'Choose a condition.';
   if (!price) errors.priceCents = 'Price is required.';
-  else if (!/^\d+(\.\d{1,2})?$/.test(price))
+  else if (Number.isNaN(draft.priceCents))
     errors.priceCents = 'Enter a price in dollars with up to two decimal places.';
   else if (!Number.isSafeInteger(draft.priceCents) || draft.priceCents < 1 || draft.priceCents > 10_000_000) {
     errors.priceCents = 'Price must be between $0.01 and $100,000.00.';
+  }
+  const original = draft.originalPriceCents;
+  if (original != null) {
+    if (Number.isNaN(original)) {
+      errors.originalPriceCents = 'Enter the original price in dollars with up to two decimal places.';
+    } else if (!Number.isSafeInteger(original) || original < 1 || original > 10_000_000) {
+      errors.originalPriceCents = 'Original price must be between $0.01 and $100,000.00.';
+    } else if (!errors.priceCents && original < draft.priceCents) {
+      errors.originalPriceCents = 'Original price must be at least the listing price.';
+    }
+  }
+  if (draft.featureTags && (draft.featureTags.length > 6 || draft.featureTags.some(tag => Array.from(tag).length > 32))) {
+    errors.featureTags = 'Use up to 6 tags with 32 characters or fewer each.';
   }
   return errors;
 }
@@ -334,6 +365,10 @@ function ListingForm({
   const [title, setTitle] = useState(initial?.listing.title ?? '');
   const [description, setDescription] = useState(initial?.listing.description ?? '');
   const [price, setPrice] = useState(initial ? (initial.listing.priceCents / 100).toFixed(2) : '');
+  const initialOriginal = initial?.listing.originalPriceCents;
+  const [originalPrice, setOriginalPrice] = useState(initialOriginal == null ? '' : (initialOriginal / 100).toFixed(2));
+  const initialTags = initial?.listing.featureTags?.join(', ') ?? '';
+  const [tags, setTags] = useState(initialTags);
   const [category, setCategory] = useState(initial?.listing.category ?? '');
   const [condition, setCondition] = useState(initial?.listing.condition ?? 'Good');
   const [pickupArea, setPickupArea] = useState(initial?.listing.pickupArea || pickupLocations[0]);
@@ -349,15 +384,20 @@ function ListingForm({
   const [needsReload, setNeedsReload] = useState(false);
 
   const priceText = price.trim();
-  const [dollars, cents = ''] = priceText.split('.');
-  const draft = {
+  const draft: CreateListingBody = {
     title: title.trim(),
     description: description.trim(),
     category: category.trim(),
     condition,
-    priceCents: Number(dollars) * 100 + Number(cents.padEnd(2, '0')),
+    priceCents: dollarsToCents(priceText),
     pickupArea: pickupArea.trim(),
   };
+  if (originalPrice.trim()) draft.originalPriceCents = dollarsToCents(originalPrice.trim());
+  else if (initialOriginal != null) draft.originalPriceCents = null;
+  if (tags !== initialTags) {
+    const parsed = parseFeatureTags(tags);
+    if (parsed.length || initialTags) draft.featureTags = parsed;
+  }
   const errors = listingErrors(draft, priceText);
 
   const invalidEdit = !!initial && Object.keys(errors).length > 0;
@@ -416,7 +456,8 @@ function ListingForm({
   }
   function changeTab(tab: Tab) {
     if (busy || picking) return;
-    if (title || description || price || category || pickupArea !== pickupLocations[0] || condition !== 'Good' || photos.length) {
+    if (title || description || price || originalPrice || tags || category ||
+        pickupArea !== pickupLocations[0] || condition !== 'Good' || photos.length) {
       setDestination(tab);
       return;
     }
@@ -447,6 +488,8 @@ function ListingForm({
         title={title}
         description={description}
         price={price}
+        originalPrice={originalPrice}
+        tags={tags}
         category={category}
         condition={condition}
         pickupArea={pickupArea}
@@ -454,6 +497,8 @@ function ListingForm({
         setTitle={setTitle}
         setDescription={setDescription}
         setPrice={setPrice}
+        setOriginalPrice={setOriginalPrice}
+        setTags={setTags}
         setCategory={setCategory}
         setCondition={setCondition}
         photos={photoControls}

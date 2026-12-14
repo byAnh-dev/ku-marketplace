@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
+import { Image as SymbolImage } from 'expo-image';
 import { ActivityIndicator, Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Listing, ListingFilters, ListingPage, ListingSort, photoThumbnailURL, search } from './api';
 import { postedLabel } from './dates';
 import { listingCategories, listingConditions } from './listingChoices';
 import { Action, asMoney, Chip, colors, fonts, Icon, Sheet, u } from './MarketUI';
 import { MarketplaceStateScreen } from './MarketplaceStateScreen';
+import { ProfileAvatar } from './ProfileAvatar';
+import { BrowseNotifications } from './BrowseNotifications';
+import type { Conversation } from './messaging';
 
 type Draft = { category: string; condition: string; min: string; max: string };
 type Props = {
@@ -25,7 +29,14 @@ type Props = {
   openRules: () => void;
   profile: () => void;
   messages: () => void;
+  token?: string;
+  unreadCount?: number;
+  openThread?: (conversation: Conversation) => void;
+  scan?: () => void;
+  liveToday?: boolean;
+  onLiveTodayChange?: (value: boolean) => void;
   name?: string;
+  avatarURL?: string | null;
 };
 export const marketplaceCategories = [
   ...new Set([
@@ -47,7 +58,8 @@ const shortcuts = [
   ['🪑', 'Furniture'],
   ['👕', 'Clothing'],
 ];
-const sortOptions: [ListingSort, string][] = [
+type FeedSort = ListingSort | 'suggested';
+const sortOptions: [FeedSort, string][] = [
   ['newest', 'Newest'],
   ['price_asc', 'Lowest price'],
   ['price_desc', 'Highest price'],
@@ -66,20 +78,40 @@ function validate(d: Draft) {
   return '';
 }
 export function MarketFeed(p: Props) {
+  const [localToday, setLocalToday] = useState(false);
+  const liveToday = p.liveToday ?? localToday;
+  const setLiveToday = p.onLiveTodayChange ?? setLocalToday;
+  const [suggest, setSuggest] = useState(true);
   const [page, setPage] = useState(1),
     [attempt, retry] = useState(0),
     [busy, setBusy] = useState(true),
     [failed, setFailed] = useState(false);
   const [result, setResult] = useState<ListingPage>(),
-    [sheet, setSheet] = useState<'filters' | 'sort' | null>(null);
+    [sheet, setSheet] = useState<'filters' | 'sort' | 'notifications' | null>(null);
+  const unread = p.token && p.unreadCount && p.unreadCount > 0 ? p.unreadCount : 0;
   const [draft, setDraft] = useState(() => draftFor(p.filters));
   const validation = validate(draft),
     count = Object.values(p.filters).filter((v) => v !== undefined && v !== '').length;
+  // Only rank within a server page. Avoid extra detail lookups for private saves.
+  const items = result?.items ?? [];
+  const categories = new Set(items.filter(item => p.saved.includes(item.id)).map(item => item.category));
+  const canSuggest = !liveToday && !p.query.trim() && !p.filters.category && categories.size > 0;
+  const options: [FeedSort, string][] = canSuggest ? [['suggested', 'Suggested'], ...sortOptions] : sortOptions;
+  const sort = canSuggest && suggest && p.sort === 'newest' ? 'suggested' : p.sort;
+  const listings = sort === 'suggested'
+    ? [...items].sort((a, b) => Number(categories.has(b.category)) - Number(categories.has(a.category)))
+    : items;
+  function chooseSort(value: FeedSort) {
+    setPage(1);
+    setSuggest(value === 'suggested');
+    p.setSort(value === 'suggested' ? 'newest' : value);
+    setSheet(null);
+  }
   useEffect(() => {
     const controller = new AbortController();
     setBusy(true);
     setFailed(false);
-    search(p.query, page, p.filters, p.sort, controller.signal)
+    search(p.query, page, p.filters, p.sort, controller.signal, liveToday)
       .then((r) => {
         if (!controller.signal.aborted) setResult(r);
       })
@@ -90,7 +122,7 @@ export function MarketFeed(p: Props) {
         if (!controller.signal.aborted) setBusy(false);
       });
     return () => controller.abort();
-  }, [p.query, page, p.filters, p.sort, attempt]);
+  }, [p.query, page, p.filters, p.sort, attempt, liveToday]);
   function setFilter(f: ListingFilters) {
     setPage(1);
     p.setFilters(f);
@@ -114,20 +146,28 @@ export function MarketFeed(p: Props) {
     <View style={u.fill}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.page}>
         <View style={u.between}>
-          <View style={u.row}>
-            <View style={s.crest}>
-              <Icon name="Shield" size={20} color={colors.blue} />
+          <View style={[u.row, { flex: 1 }]}>
+            <View style={s.pin}>
+              <SymbolImage accessible={false} source={require('../assets/market-design/pin.svg')} style={s.icon} />
             </View>
-            <Text accessibilityRole="header" style={s.brand}>
-              KU Marketplace
-            </Text>
+            <View style={{ flex: 1 }}>
+              <Text style={u.small}>Campus Pickup</Text>
+              <Text accessibilityRole="header" style={s.campus}>KU Lawrence Campus</Text>
+            </View>
           </View>
           <View style={u.row}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Open inbox" onPress={p.messages} style={s.round}>
-              <Icon name="Messages" size={18} />
+            <Pressable accessibilityRole="button" accessibilityLabel="Open inbox"
+              accessibilityHint={unread ? `Notifications, ${unread} unread` : 'Show notifications'}
+              onPress={() => setSheet('notifications')} style={s.round}>
+              <SymbolImage accessible={false} source={require('../assets/market-design/browse-bell.svg')} style={s.icon} />
+              {unread > 0 && <Text style={s.badge}>{unread > 99 ? '99+' : unread}</Text>}
             </Pressable>
             <Pressable accessibilityRole="button" accessibilityLabel="Open account" onPress={p.profile} style={s.round}>
-              {p.name ? <Text style={u.label}>{p.name.slice(0, 1)}</Text> : <Icon name="Profile" size={18} />}
+              {p.name ? (
+                <ProfileAvatar name={p.name} avatarURL={p.avatarURL} size={34} />
+              ) : (
+                <Icon name="Profile" size={18} />
+              )}
             </Pressable>
           </View>
         </View>
@@ -138,7 +178,7 @@ export function MarketFeed(p: Props) {
           </Text>
         )}
         <View style={s.search}>
-          <Icon name="Browse" size={18} />
+          <SymbolImage accessible={false} source={require('../assets/market-design/browse-search.svg')} style={s.icon} />
           <TextInput
             accessibilityLabel="Search listings"
             style={s.searchInput}
@@ -153,6 +193,7 @@ export function MarketFeed(p: Props) {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Clear search"
+              style={s.searchAction}
               onPress={() => {
                 setPage(1);
                 p.setQuery('');
@@ -161,9 +202,14 @@ export function MarketFeed(p: Props) {
               <Text style={u.title}>×</Text>
             </Pressable>
           )}
+          {p.scan && (
+            <Pressable accessibilityRole="button" accessibilityLabel="Scan listing" onPress={p.scan} style={s.searchAction}>
+              <SymbolImage accessible={false} source={require('../assets/market-design/browse-scan.svg')} style={s.icon} />
+            </Pressable>
+          )}
         </View>
         <ScrollView horizontal={Platform.OS !== 'web'} showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[s.categories, Platform.OS === 'web' && u.wrap]}>
+          contentContainerStyle={[Platform.OS === 'web' && u.wrap, s.categories]}>
           {shortcuts.map(([glyph, v]) => {
             const active = v === (p.filters.category || 'All');
             const photo = result?.items.find((i) => i.category === v && i.photoURLs[0])?.photoURLs[0];
@@ -176,7 +222,7 @@ export function MarketFeed(p: Props) {
                 onPress={() => setFilter({ ...p.filters, category: v === 'All' ? undefined : v })}
                 style={s.shortcut}
               >
-                <View style={[s.circle, active && s.circleActive]}>
+                <View style={[s.tile, active && s.tileActive]}>
                   {photo ? (
                     <Image source={{ uri: photoThumbnailURL(photo) }} style={s.categoryPhoto} />
                   ) : (
@@ -188,6 +234,20 @@ export function MarketFeed(p: Props) {
             );
           })}
         </ScrollView>
+        <View accessibilityRole="tablist" style={s.tabs}>
+          {['For You', 'Live Today'].map((label, index) => {
+            const today = index === 1;
+            const selected = liveToday === today;
+            return (
+              <Pressable key={label} accessibilityRole="tab" accessibilityLabel={label}
+                accessibilityState={{ selected }} style={[s.tab, selected && s.selectedTab]}
+                onPress={() => { setPage(1); setLiveToday(today); }}>
+                {today && <View style={s.dot} />}
+                <Text style={[s.tabLabel, selected && { color: colors.blue }]}>{label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
         <View style={[u.between, { flexWrap: 'wrap' }]}>
           <View style={u.row}>
             <Chip
@@ -197,14 +257,14 @@ export function MarketFeed(p: Props) {
               selected={!!count}
             />
             {Platform.OS === 'web' ? (
-              <label className="market-sort">Sort by
-                <select value={p.sort} onChange={event => { setPage(1); p.setSort(event.currentTarget.value as ListingSort); }}>
-                  {sortOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              <label className="market-sort" style={{ flexDirection: 'row', alignItems: 'center', fontSize: 12 }}>Sort by
+                <select value={sort} onChange={event => chooseSort(event.currentTarget.value as FeedSort)}>
+                  {options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
             ) : <Chip
               label="Sort"
-              title={sortOptions.find(([v]) => v === p.sort)?.[1] + ' ↓'}
+              title={options.find(([v]) => v === sort)?.[1] + ' ↓'}
               onPress={() => setSheet('sort')}
             />}
           </View>
@@ -219,7 +279,7 @@ export function MarketFeed(p: Props) {
           result && (
             <>
               <View style={s.grid}>
-                {result.items.map((item) => (
+                {listings.map((item) => (
                   <ListingCard
                     key={item.id}
                     item={item}
@@ -236,7 +296,7 @@ export function MarketFeed(p: Props) {
                     ? 'No listings match these filters.'
                     : p.query.trim()
                       ? 'No matching items. Try another keyword.'
-                      : 'No active listings yet.'}
+                      : liveToday ? 'No listings posted today yet.' : 'No active listings yet.'}
                 </Text>
               )}
               <View style={u.between}>
@@ -248,6 +308,19 @@ export function MarketFeed(p: Props) {
         )}
         <Action label="Marketplace rules" kind="quiet" onPress={p.openRules} />
       </ScrollView>
+      {sheet === 'notifications' && (
+        <Sheet title="Notifications" onClose={() => setSheet(null)}>
+          {p.token ? (
+            <BrowseNotifications key={p.token + ':' + unread} token={p.token} open={conversation => {
+              setSheet(null);
+              if (p.openThread) p.openThread(conversation);
+              else p.messages();
+            }} />
+          ) : <Text style={u.body}>Sign in to see unread messages about listings.</Text>}
+          <Action label={p.token ? 'View all messages' : 'Sign in to view messages'} kind="primary"
+            onPress={() => { setSheet(null); p.messages(); }} />
+        </Sheet>
+      )}
       {sheet === 'filters' && (
         <Sheet title="Filters" onClose={() => setSheet(null)}>
           <Text style={u.label}>Category</Text>
@@ -302,16 +375,12 @@ export function MarketFeed(p: Props) {
       )}
       {sheet === 'sort' && (
         <Sheet title="Sort" onClose={() => setSheet(null)}>
-          {sortOptions.map(([key, label]) => (
+          {options.map(([key, label]) => (
             <Chip
               key={key}
               label={label}
-              selected={p.sort === key}
-              onPress={() => {
-                p.setSort(key);
-                setPage(1);
-                setSheet(null);
-              }}
+              selected={sort === key}
+              onPress={() => chooseSort(key)}
             />
           ))}
         </Sheet>
@@ -370,44 +439,51 @@ function ListingCard({
   );
 }
 const s = StyleSheet.create({
-  page: { paddingHorizontal: 22, paddingTop: 62, paddingBottom: 18, gap: 18 },
-  brand: { fontFamily: fonts.bold, fontSize: 20, color: colors.ink, letterSpacing: -0.65 },
-  crest: {
-    width: 32,
-    height: 32,
-    borderRadius: 10,
+  page: { paddingHorizontal: 16, paddingTop: 20, paddingBottom: 18, gap: 14 },
+  campus: { fontFamily: fonts.bold, fontSize: 16, color: colors.ink, letterSpacing: -0.45 },
+  pin: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     backgroundColor: colors.pale,
     alignItems: 'center',
     justifyContent: 'center',
   },
   round: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1,
     borderColor: colors.line,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  icon: { width: 22, height: 22 },
+  badge: {
+    position: 'absolute', top: -2, right: -2, minWidth: 18, lineHeight: 16, paddingHorizontal: 4,
+    textAlign: 'center', fontFamily: fonts.bold, fontSize: 10, borderRadius: 10, overflow: 'hidden',
+    borderWidth: 1, borderColor: 'white', backgroundColor: colors.red, color: 'white',
+  },
   search: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 14,
+    gap: 6,
+    paddingLeft: 12,
+    paddingRight: 4,
     height: 48,
-    marginTop: 12,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 14,
     backgroundColor: '#f8f9fb',
   },
   searchInput: { flex: 1, fontFamily: fonts.regular, color: colors.ink, fontSize: 14 },
-  categories: { gap: 12, paddingTop: 9, paddingBottom: 14 },
-  shortcut: { width: 64, alignItems: 'center', gap: 7 },
-  circle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+  searchAction: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  categories: { flexGrow: 1, justifyContent: 'space-between', gap: 4 },
+  shortcut: { minWidth: 44, alignItems: 'center', gap: 5 },
+  tile: {
+    width: 44,
+    height: 44,
+    borderRadius: 13,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#edf2fa',
@@ -415,9 +491,17 @@ const s = StyleSheet.create({
     borderColor: 'transparent',
     overflow: 'hidden',
   },
-  circleActive: { borderColor: colors.blue, backgroundColor: '#e6efff' },
-  categoryPhoto: { width: 56, height: 56, borderRadius: 28 },
-  categoryLabel: { fontFamily: fonts.semibold, fontSize: 11, color: colors.ink },
+  tileActive: { borderColor: colors.blue, backgroundColor: '#e6efff' },
+  categoryPhoto: { width: 40, height: 40, borderRadius: 11 },
+  categoryLabel: { fontFamily: fonts.semibold, fontSize: 10, color: colors.ink },
+  tabs: { flexDirection: 'row', borderBottomWidth: 1, borderColor: colors.line },
+  tab: {
+    flex: 1, minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    borderBottomWidth: 2, borderColor: 'transparent',
+  },
+  selectedTab: { borderColor: colors.blue },
+  tabLabel: { fontFamily: fonts.bold, color: colors.muted, fontSize: 15 },
+  dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.red },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 },
   card: { width: '48.5%', gap: 6 },
   cover: {

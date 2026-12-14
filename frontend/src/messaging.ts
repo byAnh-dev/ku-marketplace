@@ -2,7 +2,8 @@ import { authenticatedRequest, type OfferView, type OwnedListing } from './api';
 
 export type Conversation = {
   id: string; listingId: string; listingTitle: string; listingStatus: OwnedListing['status'];
-  peerDisplayName: string; isBuyer: boolean; blockedByMe: boolean; canMessage: boolean;
+  peerDisplayName: string; peerAvatarURL?: string | null;
+  isBuyer: boolean; blockedByMe: boolean; canMessage: boolean;
   latestMessage?: string; latestAt?: string; priceCents?: number; thumbnail?: string;
 };
 export type Message = {
@@ -10,7 +11,7 @@ export type Message = {
   sequence: number; clientMessageId: string; senderId: string; recipientId: string;
   senderDisplayName: string; body: string; createdAt: string;
 };
-export type History = Pick<Conversation, 'listingStatus' | 'blockedByMe' | 'canMessage'> & {
+export type History = Pick<Conversation, 'listingStatus' | 'blockedByMe' | 'canMessage' | 'peerDisplayName' | 'peerAvatarURL'> & {
   offers: OfferView[];
   items: Message[]; hasOlder: boolean; hasNewer: boolean;
 };

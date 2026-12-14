@@ -5,7 +5,9 @@ export const apiBase = (process.env.EXPO_PUBLIC_API_URL || (Platform.OS === 'web
 
 export type Listing = {
   id: string; title: string; description: string; priceCents: number; condition: string;
-  category: string; sellerDisplayName: string; pickupArea: string; photoURLs: string[];
+  category: string; sellerDisplayName: string; sellerAvatarURL?: string | null;
+  pickupArea: string; photoURLs: string[];
+  originalPriceCents?: number; featureTags?: string[];
   /** UTC ISO 8601 posting time. */
   postedAt?: string;
 };
@@ -21,6 +23,8 @@ export type OwnedListing = { status: 'active' | 'sold' | 'reserved' | 'deleted';
 export type CreateListingBody = {
   title: string; description: string; priceCents: number;
   category: string; condition: string; pickupArea: string;
+  /** Edits preserve omitted fields. Send null for price or [] for tags to clear them. */
+  originalPriceCents?: number | null; featureTags?: string[];
 };
 export type PickedPhoto = { uri: string; file?: Blob };
 
@@ -37,13 +41,14 @@ async function get<T>(path: string, signal: AbortSignal): Promise<{ value: T; he
 }
 
 export async function search(q: string, page: number, filters: ListingFilters, sort: ListingSort,
-  signal: AbortSignal): Promise<ListingPage> {
+  signal: AbortSignal, liveToday?: boolean): Promise<ListingPage> {
   const params = [`q=${encodeURIComponent(q)}`, `page=${page}`, 'per=20'];
   if (sort !== 'newest') params.push(`sort=${sort}`);
   if (filters.category) params.push(`category=${encodeURIComponent(filters.category)}`);
   if (filters.condition) params.push(`condition=${encodeURIComponent(filters.condition)}`);
   if (filters.minPriceCents !== undefined) params.push(`minPriceCents=${filters.minPriceCents}`);
   if (filters.maxPriceCents !== undefined) params.push(`maxPriceCents=${filters.maxPriceCents}`);
+  if (liveToday) params.push('liveToday=true');
   const result = await get<Listing[]>(`?${params.join('&')}`, signal);
   const header = (name: string, fallback: string) => result.headers.get(name) || fallback;
   return { items: result.value, page: Number(header('X-Page', String(page))), per: Number(header('X-Page-Size', '20')),

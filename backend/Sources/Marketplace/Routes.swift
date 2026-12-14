@@ -42,6 +42,7 @@ func configureRoutes(
         let query = try req.query.decode(SearchQuery.self)
         let filters: ListingFilters
         let sort: Catalog.Sort
+        let liveToday: Bool
         do {
             filters = try ListingFilters(
                 category: query.category,
@@ -57,6 +58,10 @@ func configureRoutes(
                 )
             }
             sort = parsed
+            guard let today = Bool(query.liveToday ?? "false") else {
+                throw ListingFieldErrors(fields: ["liveToday": "Live Today must be true or false."])
+            }
+            liveToday = today
         } catch let failure as ListingFieldErrors {
             let response = Response(status: .unprocessableEntity)
             try response.content.encode(
@@ -73,7 +78,8 @@ func configureRoutes(
             page: query.page ?? 1,
             per: query.per ?? 20,
             filters: filters,
-            sort: sort
+            sort: sort,
+            liveToday: liveToday
         )
         let response = Response(status: .ok)
 
@@ -149,7 +155,9 @@ func configureRoutes(
                 category: draft.category,
                 sellerDisplayName: user.displayName,
                 pickupArea: draft.pickupArea,
-                photoURLs: urls
+                photoURLs: urls,
+                originalPriceCents: draft.originalPriceCents,
+                featureTags: draft.featureTags
             )
 
             var stored = listing
@@ -490,6 +498,7 @@ private struct SearchQuery: Decodable {
     let minPriceCents: String?
     let maxPriceCents: String?
     let sort: String?
+    let liveToday: String?
 }
 
 private struct PublishWithPhotosBody: Content {

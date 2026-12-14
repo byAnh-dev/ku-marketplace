@@ -2,6 +2,7 @@
   "expo": {
     "name": "KU Marketplace",
     "slug": "ku-marketplace",
+    "scheme": "kumarketplace",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -34,10 +35,15 @@
         "expo-image-picker",
         {
           "photosPermission": "Allow KU Marketplace to select photos for your listings.",
-          "cameraPermission": false,
+          "cameraPermission": "Scan shared KU Marketplace listing codes.",
           "microphonePermission": false
         }
       ],
+      ["expo-camera", {
+        "cameraPermission": "Scan shared KU Marketplace listing codes.",
+        "recordAudioAndroid": false,
+        "microphonePermission": false
+      }],
       "expo-font",
       "expo-image"
     ],

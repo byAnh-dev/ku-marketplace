@@ -75,12 +75,19 @@ func configureApplication(
     app.migrations.add(CreateOffers())
     app.migrations.add(LinkOffersToMessages())
     app.migrations.add(CreateFavorites())
+    app.migrations.add(AddAccountProfile())
+    app.migrations.add(AddStudentDetails())
+    app.migrations.add(AddSellerIdentity())
+    app.migrations.add(AddListingExtras())
+    app.migrations.add(CreateMeetups())
 
     try await app.autoMigrate()
 
     // Existing account registration, login and verification.
     registerAuthRoutes(app)
     registerGoogleAuthRoutes(app)
+    registerSellerIdentityRoutes(app)
+    registerMeetupRoutes(app)
 
     let catalog = Catalog(database: app.db)
 

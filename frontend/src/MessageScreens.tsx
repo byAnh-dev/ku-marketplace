@@ -3,6 +3,8 @@ import { messageId } from './messageId';
 import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Image } from 'expo-image';
 import { OfferCard } from './OfferCard';
+import { MeetupPanel } from './MeetupPanel';
+import { ProfileAvatar } from './ProfileAvatar';
 import { ApiError, photoURL, type Listing, type OfferView } from './api';
 import { MarketplaceStateScreen } from './MarketplaceStateScreen';
 import type { Session } from './auth';
@@ -103,9 +105,9 @@ function StatusBadge({ status }: { status: Conversation['listingStatus'] }) {
   return <Text style={[s.status, status === 'active' && s.active]}>{status === 'active' ? '●  ' : ''}{status[0].toUpperCase() + status.slice(1)}</Text>;
 }
 
-function Thumbnail({ uri, small = false }: { uri?: string; small?: boolean }) {
-  return uri ? <Image source={{ uri: photoURL(uri) }} style={[s.photo, small && s.smallPhoto]} contentFit="cover" accessible={false} /> :
-    <View style={[s.photo, small && s.smallPhoto]} />;
+function Thumbnail({ uri, inset = false }: { uri?: string; inset?: boolean }) {
+  return uri ? <Image source={{ uri: photoURL(uri) }} style={inset ? s.insetPhoto : s.photo} contentFit="cover" accessible={false} /> :
+    <View style={s.photo} />;
 }
 
 function timeLabel(value?: string, calendar = false) {
@@ -152,8 +154,13 @@ export function InboxScreen({ session, poll, back, onExpired, open, footer }: Sh
       </View>}
       renderItem={({ item }) => <Pressable accessibilityRole="button" accessibilityLabel={`Conversation with ${item.peerDisplayName} about ${item.listingTitle}`}
         style={[s.conversation, (item.blockedByMe || item.listingStatus === 'deleted') && s.mutedRow]} onPress={() => open(item)}>
-        {item.blockedByMe && !item.thumbnail ?
-          <View style={[s.photo, s.box]}><Image source={require('../assets/market-design/box.svg')} style={{ width: 48, height: 48 }} accessible={false} /></View> : <Thumbnail uri={item.thumbnail} />}
+        <View style={s.portrait}>
+          <ProfileAvatar name={item.peerDisplayName} avatarURL={item.peerAvatarURL} size={48} />
+          {(!!item.thumbnail || item.blockedByMe) && <View style={s.inset}>
+            {item.thumbnail ? <Thumbnail uri={item.thumbnail} inset /> :
+              <Image source={require('../assets/market-design/box.svg')} style={s.insetPhoto} accessible={false} />}
+          </View>}
+        </View>
         <View style={s.flex}><View style={s.line}><Text numberOfLines={1} style={s.peer}>{item.peerDisplayName} <Text style={s.check}>✓</Text></Text>
           {item.listingStatus !== 'active' && <StatusBadge status={item.listingStatus} />}
           {item.blockedByMe && <Image source={require('../assets/market-design/blocked.svg')} style={{ width: 14, height: 14 }} accessible={false} />}</View>
@@ -170,13 +177,16 @@ export function InboxScreen({ session, poll, back, onExpired, open, footer }: Sh
 
 export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Shared, 'back'> & { back: (sent: boolean) => void; screen: Exclude<MessageScreen, { kind: 'inbox' }> }) {
   const existing = screen.kind === 'thread' ? screen.conversation : null;
+  const listing = screen.kind === 'new' ? screen.listing : null;
   const [id, setId] = useState(existing?.id);
   const [messages, setMessages] = useState<Message[]>([]);
   const [offers, setOffers] = useState<Map<string, OfferView>>(new Map());
   const [hasOlder, setHasOlder] = useState(false);
   const [olderBusy, setOlderBusy] = useState(false);
   const [state, setState] = useState({ canMessage: existing?.canMessage ?? true, blockedByMe: existing?.blockedByMe ?? false,
-    listingStatus: existing?.listingStatus ?? 'active' });
+    listingStatus: existing?.listingStatus ?? 'active',
+    peerDisplayName: existing?.peerDisplayName ?? listing?.sellerDisplayName ?? '',
+    peerAvatarURL: existing?.peerAvatarURL ?? listing?.sellerAvatarURL });
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [sendError, setSendError] = useState('');
@@ -224,7 +234,12 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
         const page = await history(session.token, conversationId, after === undefined ? undefined : { after }, signal);
         if (signal.aborted) return;
         if (policyGeneration.current === generation) {
-          setState({ blockedByMe: page.blockedByMe, canMessage: page.canMessage, listingStatus: page.listingStatus });
+          setState(current => ({
+            blockedByMe: page.blockedByMe, canMessage: page.canMessage, listingStatus: page.listingStatus,
+            peerDisplayName: page.peerDisplayName ?? current.peerDisplayName,
+            // Older servers omit both fields. A name without a photo means the photo was removed.
+            peerAvatarURL: page.peerDisplayName === undefined ? current.peerAvatarURL : page.peerAvatarURL,
+          }));
           // Decisions can change an older card even when this page contains no new messages.
           if (page.offers) setOffers(new Map(page.offers.map(offer => [offer.id, offer])));
         }
@@ -317,8 +332,7 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
       if (mounted.current) { setBusy(false); poll.refresh(); }
     }
   }
-  const listing = screen.kind === 'new' ? screen.listing : null;
-  const peer = listing?.sellerDisplayName ?? existing?.peerDisplayName ?? '';
+  const peer = state.peerDisplayName;
   const title = listing?.title ?? existing?.listingTitle;
   const price = listing?.priceCents ?? existing?.priceCents;
   const isInactive = state.listingStatus === 'sold' || state.listingStatus === 'deleted';
@@ -341,16 +355,21 @@ export function ThreadScreen({ screen, session, poll, back, onExpired }: Omit<Sh
     <Backdrop />
     <View style={s.threadHeader}>
       <Pressable accessibilityRole="button" accessibilityLabel={id ? 'Back to messages' : 'Back to listing'} onPress={() => back(!!id)} disabled={busy} style={s.iconButton}><Image source={require('../assets/market-design/back.svg')} style={s.glyph} accessible={false} /></Pressable>
-      <Text style={[s.peer, { flexShrink: 1 }]} numberOfLines={1}>{peer}</Text>
+      <View style={s.threadPeer}>
+        <ProfileAvatar name={peer} avatarURL={state.peerAvatarURL} size={34} />
+        <Text style={[s.peer, { flexShrink: 1 }]} numberOfLines={1}>{peer}</Text>
+      </View>
       {!!id && <Pressable accessibilityRole="button" accessibilityLabel={blockAction + ' user'} disabled={busy}
         onPress={() => { setSendError(''); setShowBlockSheet(true); }} style={s.iconButton}><Image source={require('../assets/market-design/menu.svg')} style={s.glyph} accessible={false} /></Pressable>}
     </View>
     <View style={s.pin}>
-      <Thumbnail uri={listing?.photoURLs[0] ?? existing?.thumbnail} small />
+      <Thumbnail uri={listing?.photoURLs[0] ?? existing?.thumbnail} />
       <View style={s.flex}><Text style={s.pinTitle} numberOfLines={2}>{title}</Text>
         <Text style={s.listingLabel}>{price !== undefined ? '$' + (price / 100).toLocaleString() + ' • ' : ''}{state.listingStatus[0].toUpperCase() + state.listingStatus.slice(1)}</Text></View>
       <StatusBadge status={state.listingStatus} />
     </View>
+    {id && !state.blockedByMe && (state.listingStatus === 'reserved' || state.listingStatus === 'sold') &&
+      <MeetupPanel token={session.token} conversationId={id} onExpired={onExpired} />}
     {!state.canMessage && <View style={s.banner}><Text style={s.peer}>{state.blockedByMe ? 'You blocked this user' : isInactive ? 'This item is no longer available' : 'This conversation is read-only.'}</Text>
       {state.blockedByMe ? <Pressable accessibilityRole="button" disabled={busy} onPress={() => setShowBlockSheet(true)}><Text style={s.listingLabel}>Unblock to send messages. <Text style={s.link}>Unblock</Text></Text></Pressable>
         : isInactive && <Text style={s.listingLabel}>History is read-only.</Text>}</View>}
@@ -415,9 +434,10 @@ const s = StyleSheet.create({
   conversation: { backgroundColor: 'white', borderRadius: 20, borderWidth: 1, borderColor: '#e7e8ec', minHeight: 87,
     padding: 14, flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   mutedRow: { opacity: 0.56 }, line: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
-  photo: { width: 54, height: 54, borderRadius: 14, backgroundColor: '#f5f5f7' },
-  box: { alignItems: 'center', justifyContent: 'center' },
-  smallPhoto: { width: 46, height: 46, borderRadius: 12 },
+  portrait: { width: 54, height: 54 },
+  inset: { position: 'absolute', right: 0, bottom: 0, borderWidth: 2, borderColor: 'white', borderRadius: 9 },
+  insetPhoto: { width: 24, height: 24, borderRadius: 7, backgroundColor: '#f5f5f7' },
+  photo: { width: 46, height: 46, borderRadius: 12, backgroundColor: '#f5f5f7' },
   peer: { fontFamily: bold, fontSize: 14, color: '#17181c' }, check: { color: '#00865a' },
   listingLabel: { fontFamily: regular, color: '#5f6675', fontSize: 11, lineHeight: 16 },
   preview: { fontFamily: regular, color: '#5d6474', fontSize: 12, lineHeight: 17, marginTop: 4 }, bold: { fontFamily: bold, color: '#17181c' },
@@ -430,9 +450,10 @@ const s = StyleSheet.create({
   primary: { backgroundColor: '#0051ba', paddingHorizontal: 20, minHeight: 48, borderRadius: 28, justifyContent: 'center', alignItems: 'center' },
   primaryText: { fontFamily: bold, color: 'white', fontSize: 14 },
   threadHeader: { marginTop: topInset, height: 52, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  threadPeer: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
   iconButton: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
   glyph: { width: 20, height: 20 },
-  pin: { minHeight: 100, height: '18.6%', maxHeight: 159, borderRadius: 16, borderWidth: 1, borderColor: '#e7e8ec', backgroundColor: 'white',
+  pin: { minHeight: 72, borderRadius: 16, borderWidth: 1, borderColor: '#e7e8ec', backgroundColor: 'white',
     flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 20, marginBottom: 8, padding: 10 },
   pinTitle: { fontFamily: bold, fontSize: 16, lineHeight: 21, color: '#17181c' },
   status: { backgroundColor: '#f5f5f7', borderRadius: 14, paddingVertical: 5, paddingHorizontal: 9, overflow: 'hidden', color: '#535969', fontSize: 11, fontFamily: semibold },

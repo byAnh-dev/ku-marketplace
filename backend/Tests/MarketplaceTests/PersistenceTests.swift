@@ -1,6 +1,7 @@
 @testable import Marketplace
 import Fluent
 import FluentSQLiteDriver
+import SQLKit
 import Foundation
 import Testing
 import VaporTesting
@@ -41,7 +42,16 @@ import VaporTesting
 
     // Reproduce a session written by the pre-Google app using only its schema.
     private func legacyAccount(_ app: Application, email: String) async throws -> LoginResponse {
-        let account = try await createAccount(app, email: email)
+        // Seed exactly the original columns. The current Fluent model adds timestamps on create.
+        let account = Account(displayName: "Persistent seller", email: email,
+                              passwordHash: try await app.password.async.hash(password))
+        account.verified = true
+        let sql = try #require(app.db as? any SQLDatabase)
+        let id = try account.requireID()
+        try await sql.raw("""
+            INSERT INTO marketplace_users (id, display_name, email, password_hash, verified)
+            VALUES (\(bind: id), \(bind: account.displayName), \(bind: email), \(bind: account.passwordHash), 1)
+            """).run()
         let token = UUID().uuidString + UUID().uuidString
         try await AuthCredential(userID: account.requireID(), tokenHash: sessionTokenDigest(token),
                                  kind: "session", expiresAt: Date().addingTimeInterval(3600)).create(on: app.db)
@@ -192,7 +202,6 @@ import VaporTesting
         try await withApp(configure: { app in
             app.databases.use(.sqlite(.file(database)), as: .sqlite)
             app.migrations.add(CreateMarketplaceUsers())
-            // Accounts carry moderation fields now, so a partial test schema must too.
             app.migrations.add(AddAccountModeration())
             try await app.autoMigrate()
         }) { app in
@@ -205,7 +214,15 @@ import VaporTesting
         }) { app in
             let profile = try await get(app, "api/v1/auth/me", token: account.token)
             #expect(profile.status == .ok)
-            #expect(try profile.content.decode(PublicUser.self).id == account.user.id)
+            let upgraded = try profile.content.decode(PublicUser.self)
+            #expect(upgraded.id == account.user.id)
+            #expect(upgraded.displayName == account.user.displayName)
+            #expect(upgraded.avatarURL == nil)
+            #expect(upgraded.gender == nil && upgraded.classYear == nil && upgraded.major == nil)
+            #expect(upgraded.school == nil && upgraded.expectedGraduationYear == nil)
+            let legacy = try #require(try await Account.find(account.user.id, on: app.db))
+            #expect(legacy.createdAt == nil)
+            #expect(!upgraded.needsProfileSetup)
             #expect(try await login(app, email: account.user.email).user.id == account.user.id)
             #expect(try await Account.query(on: app.db).count() == 1)
             let feed = try await get(app, "api/v1/listings")
@@ -236,8 +253,10 @@ import VaporTesting
         try await withApp(configure: { app in
             app.databases.use(.sqlite(.file(database)), as: .sqlite)
             app.migrations.add(CreateMarketplaceUsers())
-            // Accounts carry moderation fields now, so a partial test schema must too.
             app.migrations.add(AddAccountModeration())
+            app.migrations.add(AddAccountProfile())
+            app.migrations.add(AddStudentDetails())
+            app.migrations.add(AddSellerIdentity())
             try await app.autoMigrate()
             // Simulate a stop after prepare commits but before Fluent records completion.
             // Deliberately do not register this migration with the migrator.
@@ -274,8 +293,10 @@ import VaporTesting
         try await withApp(configure: { app in
             app.databases.use(.sqlite(.file(database)), as: .sqlite)
             app.migrations.add(CreateMarketplaceUsers())
-            // Accounts carry moderation fields now, so a partial test schema must too.
             app.migrations.add(AddAccountModeration())
+            app.migrations.add(AddAccountProfile())
+            app.migrations.add(AddStudentDetails())
+            app.migrations.add(AddSellerIdentity())
             app.migrations.add(CreateListings(seedRows: []))
             try await app.autoMigrate()
             configureRoutes(app, catalog: Catalog(database: app.db))

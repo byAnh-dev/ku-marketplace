@@ -1,8 +1,23 @@
 import * as credentials from './sessionStore';
-import { apiBase } from './api';
+import { apiBase, type PickedPhoto } from './api';
 
 const sessionKey = 'ku_marketplace_session';
-export type PublicUser = { id: string; displayName: string; email: string; verified: boolean };
+export const classYears = ['Freshman', 'Sophomore', 'Junior', 'Senior', 'Graduate', 'Professional', 'Other'] as const;
+export type StudentDetails = {
+  major?: string;
+  classYear?: typeof classYears[number] | '';
+  gender?: string;
+};
+export type ListingDetails = { school?: string; expectedGraduationYear?: string };
+export type PublicUser = StudentDetails & ListingDetails & {
+  id: string;
+  displayName: string;
+  email: string;
+  verified: boolean;
+  avatarURL?: string | null;
+  needsProfileSetup: boolean;
+};
+export type ProfilePhoto = PickedPhoto;
 export type Session = { token: string; user: PublicUser };
 type AccountResponse = { ok: boolean; status: number; data: unknown };
 
@@ -11,16 +26,18 @@ export class AccountRequestError extends Error {
 }
 
 async function request(path: string, body?: object, token?: string): Promise<AccountResponse> {
+  const multipart = typeof FormData !== 'undefined' && body instanceof FormData;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
+  const timeout = setTimeout(() => controller.abort(), multipart ? 60000 : 15000);
   try {
     const response = await fetch(`${apiBase}/api/v1/auth/${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: {
-        ...(body === undefined ? { 'Cache-Control': 'no-cache' } : { 'Content-Type': 'application/json' }),
+        ...(body === undefined ? { 'Cache-Control': 'no-cache' } : {}),
+        ...(body !== undefined && !multipart ? { 'Content-Type': 'application/json' } : {}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: multipart ? body : JSON.stringify(body),
       signal: controller.signal,
     });
     const data: unknown = response.status === 204 ? null : await response.json().catch(error => {
@@ -44,10 +61,60 @@ function requireSuccess(response: AccountResponse): void {
 function verifiedUser(data: unknown): PublicUser {
   const user = data as Partial<PublicUser> | null;
   if (!user || typeof user.id !== 'string' || typeof user.displayName !== 'string' ||
-      typeof user.email !== 'string' || user.verified !== true) {
+      typeof user.email !== 'string' || user.verified !== true ||
+      (user.avatarURL != null && typeof user.avatarURL !== 'string') ||
+      (user.gender !== undefined && typeof user.gender !== 'string') ||
+      (user.major !== undefined && typeof user.major !== 'string') ||
+      (user.school !== undefined && typeof user.school !== 'string') ||
+      (user.expectedGraduationYear !== undefined && (typeof user.expectedGraduationYear !== 'string' ||
+        !/^\d{4}$/.test(user.expectedGraduationYear))) ||
+      (user.classYear !== undefined && user.classYear !== '' && !classYears.includes(user.classYear)) ||
+      (user.needsProfileSetup !== undefined && typeof user.needsProfileSetup !== 'boolean')) {
     throw new Error('The account service returned an invalid user. Please try again.');
   }
-  return user as PublicUser;
+  return {
+    id: user.id, displayName: user.displayName, email: user.email, verified: user.verified,
+    avatarURL: user.avatarURL, needsProfileSetup: user.needsProfileSetup ?? false,
+    ...(user.major && { major: user.major }),
+    ...(user.classYear && { classYear: user.classYear }),
+    ...(user.gender && { gender: user.gender }),
+    ...(user.school && { school: user.school }),
+    ...(user.expectedGraduationYear && { expectedGraduationYear: user.expectedGraduationYear }),
+  };
+}
+
+/** Omit avatar to keep the existing photo, or pass null to remove it. */
+export async function updateProfile(token: string, displayName: string, avatar?: ProfilePhoto | null,
+  details?: StudentDetails & ListingDetails): Promise<PublicUser> {
+  const name = displayName.trim();
+  // Match Swift's Character count. Older devices can defer complex names to the server.
+  const length = typeof Intl !== 'undefined' && Intl.Segmenter
+    ? Array.from(new Intl.Segmenter().segment(name)).length
+    : /^[\x00-\x7f]*$/.test(name) ? name.length : undefined;
+  if (length !== undefined && (length < 2 || length > 80)) {
+    throw new Error('Enter a display name between 2 and 80 characters.');
+  }
+
+  const year = details?.expectedGraduationYear?.trim();
+  if (year && (!/^\d{4}$/.test(year) || Number(year) < new Date().getUTCFullYear())) {
+    throw new Error('Enter this year or a future year using four digits.');
+  }
+  const form = new FormData();
+  form.append('displayName', name);
+  for (const key of ['major', 'classYear', 'gender', 'school', 'expectedGraduationYear'] as const) {
+    const value = details?.[key];
+    if (value !== undefined) form.append(key, value.trim());
+  }
+  if (avatar === null) {
+    form.append('removeAvatar', 'true');
+  } else if (avatar) {
+    // Expo fetch needs the native file's bytes, not a URI-only FormData part.
+    const photo = avatar.file ?? new (await import('expo-file-system')).File(avatar.uri);
+    form.append('avatar', photo);
+  }
+  const response = await request('profile', form, token);
+  requireSuccess(response);
+  return verifiedUser(response.data);
 }
 
 export async function register(displayName: string, email: string, password: string, passwordConfirmation: string): Promise<string> {

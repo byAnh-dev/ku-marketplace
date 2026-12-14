@@ -8,12 +8,16 @@ type Props = {
   title: string;
   description: string;
   price: string;
+  originalPrice: string;
+  tags: string;
   category: string;
   condition: string;
   pickupArea: string;
   setTitle: (v: string) => void;
   setDescription: (v: string) => void;
   setPrice: (v: string) => void;
+  setOriginalPrice: (v: string) => void;
+  setTags: (v: string) => void;
   setCategory: (v: string) => void;
   setCondition: (v: string) => void;
   setPickupArea: (v: string) => void;
@@ -36,7 +40,7 @@ export function EditListingForm(p: Props) {
     value: string,
     set: (s: string) => void,
     placeholder: string,
-    maxLength: number,
+    maxLength: number | undefined,
     accessibilityLabel = label,
   ) {
     return (
@@ -50,7 +54,7 @@ export function EditListingForm(p: Props) {
           placeholder={placeholder}
           maxLength={maxLength}
           multiline={key === 'description'}
-          keyboardType={key === 'priceCents' ? 'decimal-pad' : 'default'}
+          keyboardType={key === 'priceCents' || key === 'originalPriceCents' ? 'decimal-pad' : 'default'}
           style={[
             u.input,
             key === 'description' && { minHeight: 96, textAlignVertical: 'top', paddingTop: 12 },
@@ -110,6 +114,13 @@ export function EditListingForm(p: Props) {
         2000,
       )}
       {field('Price ($)', 'priceCents', p.price, p.setPrice, '0.00', 12, 'Price in dollars')}
+      {field('Original price ($) · Optional', 'originalPriceCents', p.originalPrice, p.setOriginalPrice,
+        '0.00', 12, 'Original price ($)')}
+      <View style={{ gap: 6 }}>
+        {field('Feature tags · Optional', 'featureTags', p.tags, p.setTags,
+          'Separate tags with commas', undefined, 'Feature tags')}
+        <Text style={u.small}>Separate up to 6 tags with commas. Use 32 characters or fewer per tag.</Text>
+      </View>
       <View style={{ gap: 8 }}>
         <Text style={u.label}>Category</Text>
         <View style={u.wrap}>
@@ -176,7 +187,7 @@ export function EditListingForm(p: Props) {
         </Text>
       )}
       {Object.entries(p.fields)
-        .filter(([k]) => !['title', 'category', 'description', 'priceCents'].includes(k))
+        .filter(([k]) => !['title', 'category', 'description', 'priceCents', 'originalPriceCents', 'featureTags'].includes(k))
         .map(([k, v]) => (
           <Text key={k} style={u.error}>
             {v}

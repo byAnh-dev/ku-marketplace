@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, SafeAreaView, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, SafeAreaView, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
   useFonts,
@@ -10,15 +10,17 @@ import {
 } from '@expo-google-fonts/plus-jakarta-sans';
 import { ApiError, ListingFilters, ListingSort, myOffers, type OfferView } from './src/api';
 import { AuthScreen } from './src/AuthScreen';
+import { ProfileScreen } from './src/ProfileScreen';
 import { logout, restoreSession, Session } from './src/auth';
 import { RulesScreen } from './src/RulesScreen';
 import { MyListings } from './src/MyListings';
 import { InboxScreen, ThreadScreen, useMessageRefresh, usePoll, type MessageScreen } from './src/MessageScreens';
 import { inbox } from './src/messaging';
 import { MarketplaceStateScreen } from './src/MarketplaceStateScreen';
-import { Action, Icon, TabBar, type Tab, u } from './src/MarketUI';
+import { Action, TabBar, type Tab, u } from './src/MarketUI';
 import { MarketFeed } from './src/MarketFeed';
 import { ListingDetail } from './src/ListingDetail';
+import { ScanListing, useListingLinks } from './src/ListingLinks';
 import { useFavorites } from './src/Favorites';
 import { SavedListings, useDeviceSaves } from './src/SavedListings';
 
@@ -30,16 +32,27 @@ export default function App() {
     PlusJakartaSans_700Bold,
   });
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [scanning, setScanning] = useState(false);
+  const [liveToday, setLiveToday] = useState(false);
   const [tab, setTab] = useState<Tab>('Browse'),
     [id, setId] = useState<string | null>(null),
     [query, setQuery] = useState('');
   const [filters, setFilters] = useState<ListingFilters>({}),
     [sort, setSort] = useState<ListingSort>('newest');
-  const [authOpen, setAuthOpen] = useState(false),
+  const [authTarget, setAuthTarget] = useState<'Profile' | 'current' | null>(null),
     [gate, setGate] = useState<'expired' | 'signIn' | null>(null);
   const [session, setSession] = useState<Session | null>(null),
     [message, setMessage] = useState<MessageScreen | null>(null);
   const [offerThread, setOfferThread] = useState<string | null>(null);
+  const openShared = useCallback((listingId: string) => {
+    setScanning(false);
+    setRulesOpen(false);
+    setMessage(null);
+    setOfferThread(null);
+    setTab('Browse');
+    setId(listingId);
+  }, []);
+  useListingLinks(openShared);
   const [threadError, setThreadError] = useState('');
   const [threadAttempt, retryThread] = useState(0);
   const [restoring, setRestoring] = useState(true),
@@ -66,6 +79,15 @@ export default function App() {
       active = false;
     };
   }, [attempt]);
+  // A profile tap can arrive while the stored session is still being restored.
+  useEffect(() => {
+    if (!session || !authTarget) return;
+    if (authTarget === 'Profile') {
+      setId(null);
+      setTab('Profile');
+    }
+    setAuthTarget(null);
+  }, [session, authTarget]);
   const sessionExpired = useCallback(() => {
     setSession(null);
     setMessage(null);
@@ -73,6 +95,8 @@ export default function App() {
     setTab('Browse');
     setRulesOpen(false);
     setId(null);
+    setScanning(false);
+    setAuthTarget(null);
     setGate('expired');
   }, []);
   const favorites = useFavorites(session?.token, tab === 'Saved' && !id, tab === 'Listings', sessionExpired);
@@ -141,7 +165,7 @@ export default function App() {
   function navigate(next: Tab) {
     if (!session && (next === 'Profile' || next === 'Listings' || next === 'Messages')) {
       if (next === 'Messages') setGate('signIn');
-      else setAuthOpen(true);
+      else setAuthTarget(next === 'Profile' ? 'Profile' : 'current');
       return;
     }
     setId(null);
@@ -149,7 +173,7 @@ export default function App() {
     setMessage(next === 'Messages' ? { kind: 'inbox' } : null);
   }
   const footer = (
-    <TabBar active={message ? 'Messages' : tab} change={navigate} unread={poll.counts?.total || 0} guest={!session} />
+    <TabBar active={message ? 'Messages' : tab} change={navigate} unread={poll.counts?.total || 0} guest={!session} disabled={signingOut} />
   );
   const sessionNotice = restoring ? (
     <ActivityIndicator accessibilityLabel="Restoring session" />
@@ -161,16 +185,18 @@ export default function App() {
       <Action label="Retry session" onPress={() => retry((n) => n + 1)} />
     </View>
   ) : undefined;
-  if (authOpen)
+  if (authTarget && (restoring || session))
+    return <SafeAreaView style={u.fill}><ActivityIndicator accessibilityLabel="Opening account" /></SafeAreaView>;
+  if (authTarget)
     return (
       <>
         <StatusBar style="dark" />
         <AuthScreen
-          onBack={() => setAuthOpen(false)}
+          onBack={() => setAuthTarget(null)}
           onLogin={(value) => {
             setSession(value);
             setAuthError('');
-            setAuthOpen(false);
+            setRestoreError('');
           }}
         />
       </>
@@ -182,13 +208,30 @@ export default function App() {
           kind={gate}
           onAction={() => {
             setGate(null);
-            setAuthOpen(true);
+            if (!session) setAuthTarget('current');
           }}
         />
       </SafeAreaView>
     );
   let content;
-  if (offerThread && session)
+  if (session && (session.user.needsProfileSetup || tab === 'Profile'))
+    content = (
+      <ProfileScreen
+        key={session.token}
+        session={session}
+        onSaved={(user) => {
+          setSession(current => current?.token === session.token ? { ...current, user } : current);
+          setAuthError('');
+        }}
+        onExpired={sessionExpired}
+        onListings={() => navigate('Listings')}
+        onSignOut={signOut}
+        signingOut={signingOut}
+        authError={authError}
+        footer={footer}
+      />
+    );
+  else if (offerThread && session)
     content = <View style={[u.fill, u.page, { justifyContent: 'center' }]}>
       {threadError ? <>
         <Text accessibilityRole="alert" style={u.error}>{threadError}</Text>
@@ -197,6 +240,7 @@ export default function App() {
       <Action label="Go to messages" onPress={() => { setOfferThread(null); navigate('Messages'); }} />
     </View>;
   else if (rulesOpen) content = <RulesScreen onBack={() => setRulesOpen(false)} />;
+  else if (scanning) content = <ScanListing open={openShared} back={() => setScanning(false)} />;
   else if (session && message?.kind === 'inbox')
     content = (
       <InboxScreen
@@ -229,6 +273,7 @@ export default function App() {
     content = (
       <>
         <ListingDetail
+          key={id}
           id={id}
           offers={sellerOffers}
           ownerToken={tab === 'Listings' ? session?.token : undefined}
@@ -254,6 +299,7 @@ export default function App() {
         offers={sellerOffers}
         token={session.token}
         displayName={session.user.displayName}
+        avatarURL={session?.user.avatarURL}
         onBack={() => navigate('Browse')}
         onViewOwned={setId}
         onOpen={(listing) => {
@@ -271,33 +317,19 @@ export default function App() {
         {footer}
       </>
     );
-  else if (tab === 'Profile' && session)
-    content = (
-      <>
-        <ScrollView contentContainerStyle={u.page}>
-          <Text accessibilityRole="header" style={u.heading}>
-            Profile
-          </Text>
-          <View style={u.card}>
-            <Icon name="Profile" size={32} />
-            <Text style={u.title}>{'Signed in as ' + session.user.displayName}</Text>
-            <Text style={u.body}>{session.user.email}</Text>
-            <Text style={u.small}>Verified KU student</Text>
-          </View>
-          <Action label="Log out" disabled={signingOut} onPress={signOut} />
-          {!!authError && (
-            <Text accessibilityRole="alert" style={u.error}>
-              {authError}
-            </Text>
-          )}
-        </ScrollView>
-        {footer}
-      </>
-    );
   else
     content = (
       <>
         <MarketFeed
+          liveToday={liveToday}
+          onLiveTodayChange={setLiveToday}
+          token={session?.token}
+          unreadCount={poll.counts?.total ?? 0}
+          scan={() => setScanning(true)}
+          openThread={(conversation) => {
+            setTab('Messages');
+            setMessage({ kind: 'thread', conversation });
+          }}
           openRules={() => setRulesOpen(true)}
           query={query}
           setQuery={setQuery}
@@ -315,6 +347,7 @@ export default function App() {
           profile={() => navigate('Profile')}
           messages={() => navigate('Messages')}
           name={session?.user.displayName}
+          avatarURL={session?.user.avatarURL}
           footer={footer}
         />
       </>

@@ -6,6 +6,14 @@ final class Account: Model, @unchecked Sendable {
     static let schema = "marketplace_users"
     @ID(key: .id) var id: UUID?
     @Field(key: "display_name") var displayName: String
+    @OptionalField(key: "avatar_url") var avatarURL: String?
+    @OptionalField(key: "needs_profile_setup") var needsProfileSetup: Bool?
+    @OptionalField(key: "gender") var gender: String?
+    @OptionalField(key: "class_year") var classYear: String?
+    @OptionalField(key: "major") var major: String?
+    @OptionalField(key: "public_school") var school: String?
+    @OptionalField(key: "public_graduation_year") var expectedGraduationYear: String?
+    @Timestamp(key: "created_at", on: .create) var createdAt: Date?
     @Field(key: "email") var email: String
     @Field(key: "password_hash") var passwordHash: String
     @Field(key: "verified") var verified: Bool
@@ -83,12 +91,27 @@ struct LoginResponse: Content { let token: String; let user: PublicUser }
 struct PublicUser: Content {
     let id: UUID
     let displayName: String
+    let avatarURL: String?
+    let needsProfileSetup: Bool
+    // Returned only to the account owner. Listing responses use their own projection.
+    let gender: String?
+    let classYear: String?
+    let major: String?
+    let school: String?
+    let expectedGraduationYear: String?
     let email: String
     let verified: Bool
     let googleLinked: Bool
     init(_ user: Account, googleLinked: Bool) throws {
         self.id = try user.requireID()
         self.displayName = user.displayName
+        self.avatarURL = user.avatarURL
+        self.needsProfileSetup = user.needsProfileSetup ?? false
+        self.gender = user.gender
+        self.classYear = user.classYear
+        self.major = user.major
+        self.school = user.school
+        self.expectedGraduationYear = user.expectedGraduationYear
         self.email = user.email
         self.verified = user.verified
         self.googleLinked = googleLinked

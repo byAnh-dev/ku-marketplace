@@ -9,6 +9,7 @@ func validKUEmail(_ email: String) -> Bool {
 }
 
 func registerAuthRoutes(_ app: Application) {
+    registerProfileRoutes(app)
     let auth = app.grouped("api", "v1", "auth")
     auth.post("register") { req async throws -> RegistrationResponse in
         let data = try req.content.decode(RegisterBody.self)
@@ -28,6 +29,7 @@ func registerAuthRoutes(_ app: Application) {
         }
         let hash = try await req.password.async.hash(data.password)
         let user = Account(displayName: name, email: email, passwordHash: hash)
+        user.needsProfileSetup = true
         do { try await user.create(on: req.db) }
         catch { throw Abort(.conflict, reason: "An account with this email already exists.") }
         let token = newToken()

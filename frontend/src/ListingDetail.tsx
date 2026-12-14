@@ -7,6 +7,10 @@ import { postedLabel } from './dates';
 import { Conversation, inbox } from './messaging';
 import { Action, asMoney, colors, fonts, Icon, u } from './MarketUI';
 import { MarketplaceStateScreen } from './MarketplaceStateScreen';
+import { ProfileAvatar } from './ProfileAvatar';
+import { SellerIdentity } from './SellerIdentity';
+import { SellerReviews } from './SellerReviews';
+import { ShareListing } from './ListingLinks';
 
 type Props = {
   id: string;
@@ -30,6 +34,7 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
     [zoom, setZoom] = useState(false);
   const [contactError, setContactError] = useState(''),
     [checking, setChecking] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const request = useRef<AbortController | null>(null);
   useEffect(() => {
     const a = new AbortController();
@@ -85,6 +90,9 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
   if (failure === 403) return <MarketplaceStateScreen kind="ownershipDenied" onAction={back} />;
   if (failure && failure !== 404) return <MarketplaceStateScreen kind="error" onAction={() => retry((v) => v + 1)} />;
   const item = row?.listing;
+  const active = !ownerToken || row?.status === 'active';
+  const original = item?.originalPriceCents;
+  const longDescription = item && (item.description.length > 180 || item.description.split('\n').length > 4);
   const photos = item?.photoURLs ?? [];
   const backLabel = ownerToken ? 'Back to my listings' : 'Back to marketplace';
   return (
@@ -93,17 +101,20 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
         <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={back} style={s.control}>
           <Icon name="Back" />
         </Pressable>
-        {item && !ownerToken && !own && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={(saved ? 'Unsave ' : 'Save ') + item.title}
-            disabled={saving}
-            onPress={toggle}
-            style={s.control}
-          >
-            <Icon name="Saved" color={saved ? colors.blue : colors.muted} />
-          </Pressable>
-        )}
+        <View style={u.row}>
+          {item && !ownerToken && !own && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={(saved ? 'Unsave ' : 'Save ') + item.title}
+              disabled={saving}
+              onPress={toggle}
+              style={s.control}
+            >
+              <Icon name="Saved" color={saved ? colors.blue : colors.muted} />
+            </Pressable>
+          )}
+          {item && active && <ShareListing id={item.id} title={item.title} />}
+        </View>
       </View>
       {!!saveError && <Text accessibilityRole="alert" style={u.error}>{saveError}</Text>}
       {failure === 404 ? (
@@ -150,7 +161,13 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
             </Text>
             <Text style={s.pill}>{'Status: ' + (row?.status ?? 'Active')}</Text>
           </View>
-          <Text style={s.price}>{asMoney(item.priceCents)}</Text>
+          <View style={[u.wrap, { alignItems: 'center' }]}>
+            <Text style={s.price}>{asMoney(item.priceCents)}</Text>
+            {original != null && original > item.priceCents && <>
+              <Text style={[u.body, s.original]} accessibilityLabel={'Original price ' + asMoney(original)}>{asMoney(original)}</Text>
+              <Text style={[s.pill, s.discount]}>{discountLabel(original, item.priceCents)}</Text>
+            </>}
+          </View>
           {(ownerToken || own) && (!row?.status || row.status === 'active') && <>
             <OfferLoadError offers={offers} />
             <ListingOffers listing={item} offers={offers} />
@@ -162,7 +179,14 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
           </View>
           <View style={u.card}>
             <Text style={u.title}>Description</Text>
-            <Text style={u.body}>{item.description}</Text>
+            <Text style={u.body} numberOfLines={longDescription && !expanded ? 4 : undefined}>{item.description}</Text>
+            {longDescription && <Pressable accessibilityRole="button" accessibilityState={{ expanded }}
+              onPress={() => setExpanded(value => !value)} style={{ paddingVertical: 8 }}>
+              <Text style={{ color: colors.blue, fontFamily: fonts.bold }}>{expanded ? 'Show less' : 'Read more'}</Text>
+            </Pressable>}
+            {!!item.featureTags?.length && <View style={u.wrap}>
+              {item.featureTags.map(tag => <Text key={tag} style={[s.pill, s.feature]}>{tag}</Text>)}
+            </View>}
           </View>
           <View style={[u.card, s.safety]}>
             <View style={u.row}>
@@ -173,8 +197,15 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
             <Text style={u.small}>Meet in a public campus spot and pay in person. KU Marketplace never handles payments.</Text>
           </View>
           <View style={u.card}>
-            <Text style={u.small}>Seller</Text>
-            <Text style={u.title}>{item.sellerDisplayName}</Text>
+            <View style={u.row}>
+              <ProfileAvatar name={item.sellerDisplayName} avatarURL={item.sellerAvatarURL} size={56} />
+              <View style={s.sellerIdentity}>
+                <Text style={u.small}>Seller</Text>
+                <Text style={u.title}>{item.sellerDisplayName}</Text>
+              </View>
+            </View>
+            {active && <SellerIdentity listingId={item.id} />}
+            {active && <SellerReviews listingId={item.id} />}
             {!ownerToken && !own && token && <MakeOffer listing={item} token={token} onSessionExpired={onExpired} openThread={offers.openThread} />}
             {!ownerToken && !own && (
               <Action
@@ -213,6 +244,12 @@ export function ListingDetail({ id, back, ownerToken, token, onExpired, contact,
     </ScrollView>
   );
 }
+export function discountLabel(original: number, current: number) {
+  const percent = Math.round(100 * (original - current) / original);
+  if (percent === 100 && current > 0) return '>99% off';
+  return percent ? percent + '% off' : '<1% off';
+}
+
 const s = StyleSheet.create({
   page: { paddingHorizontal: 26, paddingTop: 50, paddingBottom: 24, gap: 14 },
   hero: { width: '100%', aspectRatio: 1.055, borderRadius: 20, overflow: 'hidden', backgroundColor: '#f0f3f7' },
@@ -230,6 +267,9 @@ const s = StyleSheet.create({
   dot: { width: 9, height: 9, borderRadius: 5, backgroundColor: '#cdd4df' },
   activeDot: { width: 24, backgroundColor: colors.blue },
   price: { fontSize: 26, fontFamily: fonts.bold, color: colors.blue },
+  original: { color: colors.muted, textDecorationLine: 'line-through' },
+  discount: { backgroundColor: '#e1f6ec', color: '#116442' },
+  feature: { backgroundColor: '#f2f5f9', color: colors.ink },
   pill: {
     fontFamily: fonts.semibold,
     fontSize: 12,
@@ -241,4 +281,5 @@ const s = StyleSheet.create({
     overflow: 'hidden',
   },
   safety: { backgroundColor: '#f3f7fe' },
+  sellerIdentity: { flex: 1, gap: 3 },
 });

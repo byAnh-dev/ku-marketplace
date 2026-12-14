@@ -7,10 +7,15 @@ import Vapor
 struct Listing: Content {
     let id, title, description: String
     let priceCents: Int
-    let condition, category, sellerDisplayName, pickupArea: String
+    let condition, category: String
+    var sellerDisplayName: String
+    let pickupArea: String
     let photoURLs: [String] // Primary photo first; never include storage credentials.
     /// Posting time in UTC, ISO 8601. Editing a listing never changes it.
     var postedAt: String? = nil
+    var sellerAvatarURL: String? = nil
+    var originalPriceCents: Int? = nil
+    var featureTags: [String]? = nil
 }
 
 struct Catalog: Sendable {
@@ -26,14 +31,29 @@ struct Catalog: Sendable {
 
     let database: any Database
 
+    /// Local calendar midnights can be 23 or 25 hours apart on transition days.
+    static func chicagoDay(containing date: Date) throws -> DateInterval {
+        var calendar = Calendar(identifier: .gregorian)
+        guard let zone = TimeZone(identifier: "America/Chicago") else { throw Abort(.internalServerError) }
+        calendar.timeZone = zone
+        guard let day = calendar.dateInterval(of: .day, for: date) else { throw Abort(.internalServerError) }
+        return day
+    }
+
     /// One query builder carries the active-only rule, the keyword match and the
     /// filters, so the paginated feed and the unpaged lookup cannot drift apart.
     private func matches(
         _ term: String,
-        _ filters: ListingFilters
-    ) -> QueryBuilder<ListingRecord> {
+        _ filters: ListingFilters,
+        liveToday: Bool
+    ) throws -> QueryBuilder<ListingRecord> {
         var request = ListingRecord.query(on: database)
             .filter(\.$status == Status.active.rawValue)
+
+        if liveToday {
+            let day = try Self.chicagoDay(containing: Date())
+            request = request.filter(\.$createdAt >= day.start).filter(\.$createdAt < day.end)
+        }
 
         if !term.isEmpty {
             request = request.group(.or) { group in
@@ -98,13 +118,14 @@ struct Catalog: Sendable {
     func search(
         _ query: String,
         filters: ListingFilters = .none,
-        sort: Sort = .newest
+        sort: Sort = .newest,
+        liveToday: Bool = false
     ) async throws -> [Listing] {
         let term = query.trimmingCharacters(
             in: .whitespacesAndNewlines
         ).lowercased()
 
-        return try await ordered(matches(term, filters), by: sort)
+        return try await ordered(matches(term, filters, liveToday: liveToday), by: sort)
             .all()
             .map(\.listing)
     }
@@ -121,7 +142,8 @@ struct Catalog: Sendable {
         page: Int,
         per: Int,
         filters: ListingFilters = .none,
-        sort: Sort = .newest
+        sort: Sort = .newest,
+        liveToday: Bool = false
     ) async throws -> SearchPage {
         let term = query.trimmingCharacters(
             in: .whitespacesAndNewlines
@@ -131,7 +153,7 @@ struct Catalog: Sendable {
         let safePer = min(max(per, 1), 50)
         let offset = (safePage - 1) * safePer
 
-        let records = try await ordered(matches(term, filters), by: sort)
+        let records = try await ordered(matches(term, filters, liveToday: liveToday), by: sort)
             .range(offset..<(offset + safePer + 1))
             .all()
 
@@ -144,10 +166,33 @@ struct Catalog: Sendable {
     }
 
     func active(_ id: String) async throws -> Listing? {
-        try await ListingRecord.query(on: database)
+        guard let record = try await ListingRecord.query(on: database)
             .filter(\.$listingID == id)
             .filter(\.$status == Status.active.rawValue)
-            .first()?.listing
+            .first()
+        else {
+            return nil
+        }
+
+        return try await detail(for: record)
+    }
+
+    // Resolve the live profile only on detail reads. Sample owners have no account.
+    private func detail(for record: ListingRecord) async throws -> Listing {
+        var listing = record.listing
+        guard let sellerID = UUID(uuidString: record.ownerID),
+              let seller = try await Account.query(on: database)
+                .field(\.$displayName)
+                .field(\.$avatarURL)
+                .filter(\.$id == sellerID)
+                .first()
+        else {
+            return listing
+        }
+
+        listing.sellerDisplayName = seller.displayName
+        listing.sellerAvatarURL = seller.avatarURL
+        return listing
     }
 
     func owned(by ownerID: String) async throws -> [OwnedListing] {
@@ -175,11 +220,13 @@ struct Catalog: Sendable {
             return nil
         }
 
-        return try ownedListing(from: record)
+        let listing = try await detail(for: record)
+        return try ownedListing(from: record, listing: listing)
     }
 
     private func ownedListing(
-        from record: ListingRecord
+        from record: ListingRecord,
+        listing: Listing? = nil
     ) throws -> OwnedListing {
         guard let status = Status(rawValue: record.status) else {
             throw Abort(
@@ -190,7 +237,7 @@ struct Catalog: Sendable {
 
         return OwnedListing(
             status: status,
-            listing: record.listing,
+            listing: listing ?? record.listing,
             revision: record.revision ?? "initial",
             editedAt: record.editedAt
         )
@@ -296,6 +343,16 @@ struct Catalog: Sendable {
                 )
             }
 
+            if draft.clearsOriginalPrice || draft.originalPriceCents != nil {
+                record.originalPriceCents = draft.originalPriceCents
+            } else if let original = record.originalPriceCents, original < draft.priceCents {
+                throw ListingFieldErrors(fields: [
+                    "originalPriceCents": "Update or clear the original price before raising the asking price above it."
+                ])
+            }
+            if let tags = draft.featureTags {
+                record.featureTags = tags.isEmpty ? nil : tags
+            }
             record.title = draft.title
             record.description = draft.description
             record.priceCents = draft.priceCents

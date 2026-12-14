@@ -13,6 +13,8 @@ final class ListingRecord: Model, @unchecked Sendable {
     @Field(key: "title") var title: String
     @Field(key: "description") var description: String
     @Field(key: "price_cents") var priceCents: Int
+    @OptionalField(key: "original_price_cents") var originalPriceCents: Int?
+    @OptionalField(key: "feature_tags") var featureTags: [String]?
     @Field(key: "condition") var condition: String
     @Field(key: "category") var category: String
     @Field(key: "seller_display_name") var sellerDisplayName: String
@@ -32,6 +34,8 @@ final class ListingRecord: Model, @unchecked Sendable {
         self.title = row.listing.title
         self.description = row.listing.description
         self.priceCents = row.listing.priceCents
+        self.originalPriceCents = row.listing.originalPriceCents
+        self.featureTags = row.listing.featureTags?.isEmpty == false ? row.listing.featureTags : nil
         self.condition = row.listing.condition
         self.category = row.listing.category
         self.sellerDisplayName = row.listing.sellerDisplayName
@@ -44,7 +48,8 @@ final class ListingRecord: Model, @unchecked Sendable {
         Listing(id: listingID, title: title, description: description, priceCents: priceCents,
                 condition: condition, category: category, sellerDisplayName: sellerDisplayName,
                 pickupArea: pickupArea, photoURLs: photoURLs,
-                postedAt: createdAt.ISO8601Format())
+                postedAt: createdAt.ISO8601Format(), originalPriceCents: originalPriceCents,
+                featureTags: featureTags)
     }
 
     var editedAt: String? {
@@ -66,6 +71,8 @@ struct CreateListings: AsyncMigration {
                 .field("title", .string, .required)
                 .field("description", .string, .required)
                 .field("price_cents", .int, .required)
+                .field("original_price_cents", .int)
+                .field("feature_tags", .json)
                 .field("condition", .string, .required)
                 .field("category", .string, .required)
                 .field("seller_display_name", .string, .required)
