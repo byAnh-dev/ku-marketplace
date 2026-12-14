@@ -1,17 +1,17 @@
 # KU Marketplace · Final sprint release
 
-December 13, 2026 · Branch `sprint-4` · Tested application revision `69e3a5b`
+December 13, 2026 · Branch `sprint-4` · Tested source `02cf6bc` · Tag `sprint-4-final`
 
 ## Planned and delivered work
 
-The original Sprint 4 proposal covered four profile stories worth **11 points**. All four passed their acceptance checks. Eleven additional stories in the release have a **retrospective estimate of 40 points**. Counting all 15 stories gives **51 estimated points of implemented scope**. The additional estimates and IDs are proposed for team review. The original commitment remains 11 points.
+The team delivered **51 of 51 points (100%)** across **15 stories** in the revised Sprint 4 plan. The original proposal covered R35–R38 for 11 points. During release review the team approved the 40 additional points for R39–R49. These estimates were recorded after implementation. Earlier sprint work is listed separately and receives no additional credit.
 
-| Scope | Stories | Points | Basis |
-| --- | ---: | ---: | --- |
-| Original Sprint 4 plan | 4 | 11 | 11 planned, 11 verified |
-| Additional work already in the local release | 10 | 37 | Estimated after implementation |
-| New pickup search filter | 1 | 3 | Added and tested during release review |
-| **Combined scope** | **15** | **51** | **11 planned + 40 additional** |
+| Team-approved scope | Stories | Planned | Delivered |
+| --- | ---: | ---: | ---: |
+| Profile and account settings (R35–R38) | 4 | 11 | 11 |
+| Student profiles, discovery and transactions (R39–R48) | 10 | 37 | 37 |
+| Browse by campus pickup (R49) | 1 | 3 | 3 |
+| **Revised Sprint 4 total** | **15** | **51** | **51** |
 
 The estimates use the team's Agile reference stories. Two points cover a bounded change in an existing screen. Three cover persisting and validating a preference or adapting a query and its UI. Five cover a new workflow spanning several users or components. Each row includes its implementation, tests and documentation.
 
@@ -24,7 +24,7 @@ The estimates use the team's Agile reference stories. Two points cover a bounded
 | R37 | Blocked accounts | 3 | Review outgoing blocks. Cancel or retry an unblock. A mutual block still prevents messages until both students remove it. | [ProfileTests.swift](backend/Tests/MarketplaceTests/ProfileTests.swift) · [profile.test.cjs](frontend/tests/profile.test.cjs) |
 | R38 | Built-in avatars | 3 | Preview a preset, sign back in and see the same icon on listings and in chat. Reset to initials and rename the account. | [ProfileTests.swift](backend/Tests/MarketplaceTests/ProfileTests.swift) · [conversation-avatar.test.cjs](frontend/tests/conversation-avatar.test.cjs) · [profile.test.cjs](frontend/tests/profile.test.cjs) |
 
-## Additional release stories · 37 estimated points
+## Student profiles, discovery and transactions · 37 points
 
 | ID | Story | Points | Acceptance check | Test evidence |
 | --- | --- | ---: | --- | --- |
@@ -39,7 +39,7 @@ The estimates use the team's Agile reference stories. Two points cover a bounded
 | R47 | Two-party pickup confirmation | 5 | Let each participant confirm an accepted deal once. Show who is waiting and prevent a relisted item from reactivating an old pickup. | [MeetupTests.swift](backend/Tests/MarketplaceTests/MeetupTests.swift) · [meetup.test.cjs](frontend/tests/meetup.test.cjs) |
 | R48 | Verified buyer reviews | 5 | After both confirmations, allow one buyer rating and an optional comment. Display seller totals and recent reviews without exposing participant IDs. | [MeetupTests.swift](backend/Tests/MarketplaceTests/MeetupTests.swift) · [meetup.test.cjs](frontend/tests/meetup.test.cjs) |
 
-## New during release review · 3 estimated points
+## Browse by campus pickup · 3 points
 
 | ID | Story | Points | Acceptance check | Test evidence |
 | --- | --- | ---: | --- | --- |
@@ -51,7 +51,7 @@ Relative to GitHub `main` at `d2ff8a5` (Sprint 2), the tested revision changes 1
 
 - **Earlier requirements.** R10 unread counts, R17 mobile layout, R24 seller pickup selection, R25 favorites and R27–R29 basic offers and reservations stay in their original sprints. The notification panel, visual redesign and integration fixes receive no additional points.
 - **Distinct extensions.** R40 adds upload and image processing beyond R38 presets. R46 adds counteroffers beyond accepting or declining. R47 records a completed pickup, while R48 publishes optional feedback. R49 filters the buyer’s feed independently of R36, the seller’s private draft default.
-- **Timing.** Counteroffers appear in `217a5ca` and `1d3e09c`. The local integration in `dd538d6` contains the other nine additional stories. The profile work continued in `5de4724`, and `387acf0` adds the pickup filter. This records when work appeared in the release history. The original proposal does not establish when the team scheduled each additional story. Commit `69e3a5b` addresses R29 and R34 without adding points.
+- **Timing.** Counteroffers appear in `217a5ca` and `1d3e09c`. The local integration in `dd538d6` contains the other nine additional stories. The profile work continued in `5de4724`, and `387acf0` adds the pickup filter. This records when work appeared in the release history. Commit `69e3a5b` addresses R29 and R34 without adding points.
 - **Excluded claims.** R30 email preferences and R33 deployed load testing have no completion credit here. The in-app inbox and local regression suite do not establish either result.
 
 ## Earlier sprint work in this build
@@ -68,6 +68,14 @@ The Sprint 3 requirements stack lists **52 planned points**. This inventory desc
 | R30, R33 · Email alerts and load testing | In-app alerts and local checks only | No evidence here of configurable email alerts or the required five-minute, 50-user deployed test. |
 | R34 · Payment disclaimer | [Offer form](frontend/src/OfferSheet.tsx), [details](frontend/src/ListingDetail.tsx) and [rules](backend/Sources/Marketplace/TrustSafety.swift) | Clarified that students pay outside the app. The marketplace neither holds money nor guarantees items. |
 
+## Code documentation
+
+The release review checked the headers of all 86 Swift, TypeScript and JavaScript source and test files added or modified since `sprint-3`. Each identifies its purpose, inputs, outputs and dependencies. The documentation commit `02cf6bc` adds comments and spacing in 58 files without changing executable code.
+
+- [Offer routes](backend/Sources/Marketplace/OfferRoutes.swift) explain how counteroffers switch roles and how the server closes competing bids. [Offer migration](backend/Sources/Marketplace/OfferMessaging.swift) covers the SQLite indexes, triggers and conversion of legacy rows.
+- [Pickup and review queries](backend/Sources/Marketplace/Meetups.swift) explain how confirmations survive retries and why an unrated pickup counts toward completed deals.
+- [Seller forms](frontend/src/MyListings.tsx) distinguish omitted fields from cleared values. [Listing details](frontend/src/ListingDetail.tsx) explain how the app finds a buyer’s existing conversation.
+
 ## Reproduce the checks
 
 Run commands from the repository root unless indicated. See the [setup guide](README.md#run-locally) and [API configuration](backend/README.md) for prerequisites.
@@ -82,7 +90,7 @@ Run commands from the repository root unless indicated. See the [setup guide](RE
 
 The three-account [offer and chat scenario](tests/offer-chat-smoke.mjs) also passed against a disposable API. It checks privacy, unread receipts, competing offers, counteroffers, stale decisions, withdrawal and sold history. Use a temporary Docker API with development email verification enabled and a test message key. Set `API_URL` to its loopback address and `SMOKE_CONTAINER` to its container name before running `node tests/offer-chat-smoke.mjs`. This creates test accounts and listings.
 
-The browser tests use the exported app. The Swift tests use real database transactions and separate authenticated sessions. Physical phone keyboard behavior, an installed iOS build and public hosting were outside this local verification run.
+Swift, TypeScript, frontend, browser and export checks passed on `02cf6bc`. The three API smoke scenarios passed on `69e3a5b` before the comment-only changes. The browser tests use the exported app. The Swift tests use real database transactions and separate authenticated sessions. Physical phone keyboard behavior, an installed iOS build and public hosting were outside this local verification run.
 
 ## Two-account walkthrough
 

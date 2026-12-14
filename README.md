@@ -8,7 +8,7 @@ Open **Profile → Edit Profile** to update your display name, choose a built-in
 
 Use **Browse → Filters → Pickup location** to find active items at a campus meeting point. A listing’s **Share** button creates a link and QR code. After an accepted offer, both students can confirm pickup and the buyer can leave a review.
 
-The [release record](SPRINT-4.md) covers **11 planned and verified points** plus **40 retrospectively estimated points** across 11 additional stories. It includes acceptance checks, tests and a comparison with earlier sprint branches.
+The [release record](SPRINT-4.md) covers **51 of 51 team-approved points delivered** across 15 stories (R35–R49). It includes acceptance checks, tests and a comparison with earlier sprint branches.
 
 ## Sprint 3 · Requirement 25 · Save favorite listings
 
